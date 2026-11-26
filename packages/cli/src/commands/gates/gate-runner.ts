@@ -294,12 +294,52 @@ export function inspectOpOf(command: GateLocalCommand): string | null {
 }
 
 /**
- * Where a command runs: inspect ops in this process, everything else in the
- * shell `chooseShell` picks. Shown by `--dry-run` so a reader knows which
- * printed `npx … gates inspect` lines never spawn anything.
+ * The display form the server renders for a `ci_workflow` op (internal):
+ * `npx '@levr-one/cli@<spec>' gates ci-run '<json>'`, or a bare
+ * `levr gates ci-run '<json>'`.
+ */
+const CI_RUN_DISPLAY_RE =
+  /^\s*(?:npx(?:\s+--?[A-Za-z][\w-]*)*\s+(?:'@levr-one\/cli(?:@[^']*)?'|@levr-one\/cli(?:@\S*)?)|levr)\s+gates\s+ci-run\s+'((?:[^']|'\\'')*)'\s*$/;
+
+/**
+ * The `ci_workflow` op a local command carries, or `null` when it is not
+ * one (internal). The envelope's `op` is authoritative; the display string
+ * is parsed only when the envelope is absent. A `ci_workflow` op is run by
+ * the in-process driver (`runCiWorkflowOp`), never spawned: its display
+ * command would run whatever CLI npm resolves for the pin.
+ */
+export function ciWorkflowOpOf(
+  command: GateLocalCommand,
+): Record<string, unknown> | null {
+  const op = command.op?.op;
+  if (op && typeof op === 'object') {
+    return (op as { op?: unknown }).op === 'ci_workflow'
+      ? (op as Record<string, unknown>)
+      : null;
+  }
+  const match = CI_RUN_DISPLAY_RE.exec(command.command);
+  if (!match) return null;
+  try {
+    const parsed: unknown = JSON.parse((match[1] ?? '').replace(/'\\''/g, "'"));
+    return parsed &&
+      typeof parsed === 'object' &&
+      (parsed as { op?: unknown }).op === 'ci_workflow'
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Where a command runs: inspect and ci_workflow ops in this process,
+ * everything else in the shell `chooseShell` picks. Shown by `--dry-run` so
+ * a reader knows which printed `npx …` lines never spawn anything.
  */
 export function runsWhere(command: GateLocalCommand): 'in-process' | 'shell' {
-  return inspectOpOf(command) === null ? 'shell' : 'in-process';
+  return inspectOpOf(command) === null && ciWorkflowOpOf(command) === null
+    ? 'shell'
+    : 'in-process';
 }
 
 /**
@@ -321,10 +361,10 @@ export function approvalOf(
 
 /**
  * True when at least one command must be spawned in a shell (anything that
- * is not an inspect op), so a missing shell matters.
+ * is not an inspect or ci_workflow op), so a missing shell matters.
  */
 export function needsShell(commands: readonly GateLocalCommand[]): boolean {
-  return commands.some((command) => inspectOpOf(command) === null);
+  return commands.some((command) => runsWhere(command) === 'shell');
 }
 
 /**
@@ -339,6 +379,14 @@ export function runLocalCommands(
   onBefore?: (command: GateLocalCommand, index: number) => void,
   inspect: InspectRunner = executeInspect,
 ): GateReportResult[] {
+  // internal — fail_closed: a ci_workflow op belongs to runCiWorkflowOp. Its
+  // display string must never reach a shell, so one here is a caller bug.
+  const ci = commands.find((command) => ciWorkflowOpOf(command) !== null);
+  if (ci) {
+    throw new Error(
+      `ci_workflow gate ${ci.link_id} was passed to runLocalCommands; route it to runCiWorkflowOp`,
+    );
+  }
   return commands.map((command, index) => {
     onBefore?.(command, index);
     const opJson = inspectOpOf(command);

@@ -11,12 +11,15 @@ import { selectCommand } from './commands/workspace/select.js';
 import { currentCommand } from './commands/workspace/current.js';
 import { gatesBindingsExportCommand } from './commands/gates/bindings-export.js';
 import { gatesBindingsImportCommand } from './commands/gates/bindings-import.js';
+import { gatesCiRunCommand } from './commands/gates/ci-run.js';
 import { gatesChangedCoverageCommand } from './commands/gates/changed-coverage.js';
 import { gatesDependencyAuditCommand } from './commands/gates/dependency-audit.js';
 import { gatesInspectCommand } from './commands/gates/inspect.js';
 import { gatesRefsCommand } from './commands/gates/refs.js';
 import { gatesRunCommand } from './commands/gates/run.js';
 import { gatesSetupCommand } from './commands/gates/setup.js';
+import { gatesStatusCommand } from './commands/gates/status.js';
+import { gatesWaitCommand } from './commands/gates/wait.js';
 import { attachCommand } from './commands/attach.js';
 import { resultAppendCommand } from './commands/result/append.js';
 import { version } from '../package.json' with { type: 'json' };
@@ -61,6 +64,8 @@ const gatesRoutes = buildRouteMap({
     bindings: gatesBindingsRoutes,
     // internal D4: the changed_line_coverage and dependency_audit runners.
     'changed-coverage': gatesChangedCoverageCommand,
+    // internal: the ci_workflow gate's display command and its watchers.
+    'ci-run': gatesCiRunCommand,
     'dependency-audit': gatesDependencyAuditCommand,
     inspect: gatesInspectCommand,
     // internal D5: the symbol_referenced gate's runner.
@@ -68,6 +73,8 @@ const gatesRoutes = buildRouteMap({
     run: gatesRunCommand,
     // internal (plan internal D7): detect, propose, confirm, write, read back.
     setup: gatesSetupCommand,
+    status: gatesStatusCommand,
+    wait: gatesWaitCommand,
   },
   docs: {
     brief: "Run an issue's gates and report the raw results",

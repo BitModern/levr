@@ -2,8 +2,9 @@
 import { buildContext } from "./context-DM60OOvm.js";
 import { COMPLETION_SHELLS } from "./completionHandler-CQMdpN_f.js";
 import { COVERAGE_DEFAULT_EXCLUDES } from "./coverage-defaults-SDxhaaeS.js";
-import "./gate-op-CvE5u-xj.js";
-import { gatesInspectCommand } from "./inspect-CMztxkvW.js";
+import "./gate-op-CwdeSCdh.js";
+import { gatesInspectCommand } from "./inspect-BWJwwaaR.js";
+import { gatesWaitCommand } from "./wait-DNlrDmCE.js";
 import { buildApplication, buildCommand, buildRouteMap, proposeCompletions, run, text_en } from "@stricli/core";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
@@ -182,7 +183,7 @@ Examples:
 		aliases: { y: "yes" }
 	},
 	loader: async () => {
-		const { mcpAddHandler } = await import("./addHandler-CcoUHsO5.js");
+		const { mcpAddHandler } = await import("./addHandler-B8d3zMo4.js");
 		return mcpAddHandler;
 	}
 });
@@ -251,7 +252,7 @@ Examples:
 		aliases: { d: "device-code" }
 	},
 	loader: async () => {
-		const { loginHandler } = await import("./loginHandler-PPojrX5G.js");
+		const { loginHandler } = await import("./loginHandler-CmKW9oyT.js");
 		return loginHandler;
 	}
 });
@@ -295,7 +296,7 @@ Examples:
 		aliases: { d: "device-code" }
 	},
 	loader: async () => {
-		const { signupHandler } = await import("./loginHandler-PPojrX5G.js");
+		const { signupHandler } = await import("./loginHandler-CmKW9oyT.js");
 		return signupHandler;
 	}
 });
@@ -314,7 +315,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { logoutHandler } = await import("./logoutHandler-jcfvZzlT.js");
+		const { logoutHandler } = await import("./logoutHandler-DkBb41Iz.js");
 		return logoutHandler;
 	}
 });
@@ -334,7 +335,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { statusHandler } = await import("./statusHandler-DkfmO2uU.js");
+		const { statusHandler } = await import("./statusHandler-Cw8dJqVe.js");
 		return statusHandler;
 	}
 });
@@ -463,7 +464,7 @@ levr attach --manifest or later uploads.`
 		}
 	},
 	loader: async () => {
-		const { pushHandler } = await import("./pushHandler-tHErRzio.js");
+		const { pushHandler } = await import("./pushHandler-DhqCumi8.js");
 		return pushHandler;
 	}
 });
@@ -583,7 +584,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { importHandler } = await import("./importHandler-CT1v0wCr.js");
+		const { importHandler } = await import("./importHandler-Bm-OHlRJ.js");
 		return importHandler;
 	}
 });
@@ -604,7 +605,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { listHandler } = await import("./listHandler-CM6H_B48.js");
+		const { listHandler } = await import("./listHandler-B5inhCLL.js");
 		return listHandler;
 	}
 });
@@ -642,7 +643,7 @@ Examples:
 		flags: {}
 	},
 	loader: async () => {
-		const { selectHandler } = await import("./selectHandler-D78vpVB1.js");
+		const { selectHandler } = await import("./selectHandler-LYtn5JOP.js");
 		return selectHandler;
 	}
 });
@@ -659,7 +660,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { currentHandler } = await import("./currentHandler-BJfM1CuC.js");
+		const { currentHandler } = await import("./currentHandler-Ck1gD70W.js");
 		return currentHandler;
 	}
 });
@@ -708,7 +709,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesBindingsExportHandler } = await import("./bindingsHandler-BCpw3qcc.js");
+		const { gatesBindingsExportHandler } = await import("./bindingsHandler-wTm3KT3v.js");
 		return gatesBindingsExportHandler;
 	}
 });
@@ -795,9 +796,100 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { gatesBindingsImportHandler } = await import("./bindingsHandler-BCpw3qcc.js");
+		const { gatesBindingsImportHandler } = await import("./bindingsHandler-wTm3KT3v.js");
 		return gatesBindingsImportHandler;
 	}
+});
+
+//#endregion
+//#region src/commands/gates/ci-run.ts
+async function gatesCiRunHandler(flags, opJson) {
+	if (flags.verbose) this.logger.setVerbose(true);
+	const out = (s) => this.process.stdout.write(`${s}\n`);
+	let raw;
+	try {
+		raw = JSON.parse(opJson);
+	} catch {
+		this.logger.error("fail_closed: the op is not JSON. Nothing was run.");
+		this.process.exitCode = 1;
+		return;
+	}
+	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-gObQ29Q-.js");
+	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-CqkvwAFq.js");
+	let op;
+	try {
+		op = parseCiOp(raw);
+	} catch (error) {
+		if (!(error instanceof CiWorkflowError)) throw error;
+		this.logger.error(error.message);
+		this.process.exitCode = 1;
+		return;
+	}
+	const session = await openGateSession.call(this, flags["workspace-id"]);
+	if (!session) return;
+	const deps = gatesRunDeps.ciDeps(sdkCiGateApi(session.refreshAuth), out);
+	try {
+		const outcome = await runCiWorkflowOp(op, {
+			deps,
+			issueId: op.issue_id,
+			background: true
+		});
+		out(describeOutcome(outcome));
+		const { outcomeFails } = await import("./wait-M3_NEoWe.js");
+		this.process.exitCode = outcomeFails(outcome) ? 1 : 0;
+	} catch (error) {
+		if (!(error instanceof CiWorkflowError)) throw error;
+		this.logger.error(error.message);
+		this.process.exitCode = 1;
+	}
+}
+const gatesCiRunCommand = buildCommand({
+	docs: {
+		brief: "Dispatch or find a ci_workflow gate's GitHub Actions run",
+		fullDescription: `Run one ci_workflow gate op (the command verify prints for the gate).
+
+Claims the gate's issued attempt, then reuses a run of the workflow for the
+same commit and gate (queued, in progress, or completed with success or
+failure) or dispatches a new one with your gh login, files the begin report,
+and prints in_progress. Follow it with levr gates status or levr gates wait;
+never report the gate yourself.
+
+Needs gh on PATH and logged in (gh auth login), and the commit pushed as the
+head of its branch on the remote the dispatch goes to.
+
+Example:
+  levr gates ci-run '{"op":"ci_workflow","workflow":"levr.yml",...}'`
+	},
+	parameters: {
+		positional: {
+			kind: "tuple",
+			parameters: [{
+				parse: String,
+				brief: "The ci_workflow op, as JSON",
+				placeholder: "op-json",
+				optional: false
+			}]
+		},
+		flags: {
+			"workspace-id": {
+				kind: "parsed",
+				parse: String,
+				brief: "Workspace ID (see levr gates run --help)",
+				placeholder: "uuid",
+				optional: true
+			},
+			verbose: {
+				kind: "boolean",
+				default: false,
+				brief: "Show detailed output"
+			}
+		},
+		aliases: {
+			w: "workspace-id",
+			v: "verbose"
+		}
+	},
+	func: gatesCiRunHandler
 });
 
 //#endregion
@@ -879,7 +971,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { gatesChangedCoverageHandler } = await import("./changedCoverageHandler-ByeAle17.js");
+		const { gatesChangedCoverageHandler } = await import("./changedCoverageHandler-BL-BSydU.js");
 		return gatesChangedCoverageHandler;
 	}
 });
@@ -947,7 +1039,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { gatesDependencyAuditHandler } = await import("./dependencyAuditHandler-DOd3aF7A.js");
+		const { gatesDependencyAuditHandler } = await import("./dependencyAuditHandler-CgjqZ6lO.js");
 		return gatesDependencyAuditHandler;
 	}
 });
@@ -1005,7 +1097,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { gatesRefsHandler } = await import("./refsHandler-DfZAlv6e.js");
+		const { gatesRefsHandler } = await import("./refsHandler-BQ_vsMgF.js");
 		return gatesRefsHandler;
 	}
 });
@@ -1034,12 +1126,34 @@ verification error, never as a command to run.
 Guided gates are listed, not run: perform them and report what you observed
 with report_gate_results step_results[].
 
-Exit code 0 when every gate passes after the report, 1 otherwise.
+ci_workflow gates (ENG-8389) run in the target repository's GitHub Actions
+through your gh login: each is dispatched (or a reusable run for the same
+commit is found), its begin report filed, and, without --background, waited
+for until the run reports. Local gates always run to completion first.
+  --background  dispatch or find the CI runs, report their begin, and return;
+                follow up with levr gates wait or levr gates status
+  --rerun       always dispatch a new CI run, even for a gate already
+                in_progress (its old run is cancelled once the new one is
+                bound). A run dispatched for another commit than HEAD is
+                cancelled, reported, and replaced by a run for HEAD.
+
+A gate in_progress on a run for another commit than HEAD (pushed since) is
+refused HEAD_MOVED without --rerun (exit 1): the local gates still run and are
+reported first, and nothing is dispatched for it.
+
+Exit code 0 when every gate passes after the report, 1 otherwise. Under
+--background, 0 also when nothing failed and the remaining gates are
+in_progress. A --dry-run judges the gates as they stand: 0 only when every
+listed gate is pass or not_applicable (or in_progress under --background),
+so a dry run that lists a command to run, or no gate, exits 1. Advisory gates
+never make it 1.
 
 Examples:
   levr gates run ENG-50
   levr gates run ENG-50 --dry-run      # list the commands; run and report nothing
-  levr gates run <issue-uuid> --json`
+  levr gates run <issue-uuid> --json
+  levr gates run ENG-50 --background   # leave CI gates running
+  levr gates run ENG-50 --rerun        # dispatch fresh CI runs`
 	},
 	parameters: {
 		positional: {
@@ -1074,6 +1188,16 @@ Examples:
 				default: false,
 				brief: "Show detailed output"
 			},
+			background: {
+				kind: "boolean",
+				default: false,
+				brief: "Dispatch or find ci_workflow gates, report their begin, and return with them in_progress; local gates still run in the foreground"
+			},
+			rerun: {
+				kind: "boolean",
+				default: false,
+				brief: "Always dispatch a new run for ci_workflow gates, including one already in_progress"
+			},
 			ci: {
 				kind: "boolean",
 				default: false,
@@ -1086,7 +1210,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesRunHandler } = await import("./runHandler-BOFBzCP8.js");
+		const { gatesRunHandler } = await import("./runHandler-gObQ29Q-.js");
 		return gatesRunHandler;
 	}
 });
@@ -1167,9 +1291,85 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesSetupHandler } = await import("./setupHandler-Cpo2SDYL.js");
+		const { gatesSetupHandler } = await import("./setupHandler-CAiegtyt.js");
 		return gatesSetupHandler;
 	}
+});
+
+//#endregion
+//#region src/commands/gates/status.ts
+async function gatesStatusHandler(flags, issue) {
+	if (flags.verbose) this.logger.setVerbose(true);
+	const out = (s) => this.process.stdout.write(`${s}\n`);
+	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-gObQ29Q-.js");
+	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-CqkvwAFq.js");
+	const session = await openGateSession.call(this, flags["workspace-id"]);
+	if (!session) return;
+	const resolved = await resolveIssueRef.call(this, issue, session.workspaceId);
+	if (!resolved) return;
+	const api = sdkCiGateApi(session.refreshAuth);
+	const deps = gatesRunDeps.ciDeps(api, out);
+	try {
+		const before = await api.gateStatus(resolved.issueId);
+		for (const gate of before.gates) {
+			if (gate.in_progress) continue;
+			out(`${gate.gate_name ?? gate.link_id}: ${gate.status}`);
+		}
+		const outcomes = await checkIssueCiGates(deps, resolved.issueId, void 0, /* @__PURE__ */ new Map(), 1);
+		const { outcomeFails } = await import("./wait-M3_NEoWe.js");
+		this.process.exitCode = outcomes.some(outcomeFails) ? 1 : 0;
+	} catch (error) {
+		if (!(error instanceof CiWorkflowError)) throw error;
+		this.logger.error(error.message);
+		this.process.exitCode = 1;
+	}
+}
+const gatesStatusCommand = buildCommand({
+	docs: {
+		brief: "Show an issue's gates and check in on its CI runs",
+		fullDescription: `Read an issue's gate status (never verify) and check each in_progress
+ci_workflow gate's GitHub Actions run once: file a check-in, or the final
+report when the run completed. A gate redeployed during its run is printed
+superseded and its run cancelled, as is every run no attempt is bound to.
+A gate waived during its run prints as waived and its run is cancelled; that
+never fails the exit code.
+
+Exit code 1 when a checked gate ended fail, superseded or refused (a gh or
+API failure included: one pass never retries it); else 0.
+
+Example:
+  levr gates status ENG-50`
+	},
+	parameters: {
+		positional: {
+			kind: "tuple",
+			parameters: [{
+				parse: String,
+				brief: "Issue identifier (ENG-50) or UUID",
+				placeholder: "issue",
+				optional: false
+			}]
+		},
+		flags: {
+			"workspace-id": {
+				kind: "parsed",
+				parse: String,
+				brief: "Workspace ID (see levr gates run --help)",
+				placeholder: "uuid",
+				optional: true
+			},
+			verbose: {
+				kind: "boolean",
+				default: false,
+				brief: "Show detailed output"
+			}
+		},
+		aliases: {
+			w: "workspace-id",
+			v: "verbose"
+		}
+	},
+	func: gatesStatusHandler
 });
 
 //#endregion
@@ -1281,7 +1481,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { attachHandler } = await import("./attachHandler-ByVfO6zm.js");
+		const { attachHandler } = await import("./attachHandler-e11xxBwZ.js");
 		return attachHandler;
 	}
 });
@@ -1357,14 +1557,14 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { resultAppendHandler } = await import("./appendHandler-D1QxyDts.js");
+		const { resultAppendHandler } = await import("./appendHandler-5xW993Y_.js");
 		return resultAppendHandler;
 	}
 });
 
 //#endregion
 //#region package.json
-var version = "0.12.23";
+var version = "0.13.0";
 
 //#endregion
 //#region src/app.ts
@@ -1395,11 +1595,14 @@ const gatesRoutes = buildRouteMap({
 			docs: { brief: "Export or import the workspace's gate configuration" }
 		}),
 		"changed-coverage": gatesChangedCoverageCommand,
+		"ci-run": gatesCiRunCommand,
 		"dependency-audit": gatesDependencyAuditCommand,
 		inspect: gatesInspectCommand,
 		refs: gatesRefsCommand,
 		run: gatesRunCommand,
-		setup: gatesSetupCommand
+		setup: gatesSetupCommand,
+		status: gatesStatusCommand,
+		wait: gatesWaitCommand
 	},
 	docs: { brief: "Run an issue's gates and report the raw results" }
 });
@@ -1592,7 +1795,7 @@ else if (argv.length === 0 && shouldRunOnboarding({
 	stdinIsTTY: process.stdin.isTTY,
 	stdoutIsTTY: process.stdout.isTTY
 })) {
-	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-CiGsO9cJ.js");
+	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-MdkkOfLu.js");
 	process.exitCode = await runOnboarding(await liveOnboardingDeps(process));
 } else {
 	let savedExitCode;

@@ -1,10 +1,16 @@
 // Generated from the Levr OpenAPI specification. Do not edit.
+export type IssueGateVerificationVerifyGatesV1Body = {
+  commit_sha?: string;
+  profile?: "quick" | "standard" | "full";
+  intent?: "run" | "check";
+};
+
 export type IssueGateVerificationReportGateResultsV1Body = {
   results: Array<{
   gate_type: string;
   link_id: string;
-  status: "pass" | "fail" | "error";
-  output: string;
+  status?: "pass" | "fail" | "error";
+  output?: string;
   steps?: Array<{
   command: string;
   exit_code: number;
@@ -20,13 +26,55 @@ export type IssueGateVerificationReportGateResultsV1Body = {
   step_id?: string;
   rule_hash?: string;
   claim_token?: string;
+  ci_run?: {
+  run_id: number;
+  repository: string;
+  head_sha: string;
+  run_url: string;
+  status: "queued" | "in_progress" | "completed";
+  conclusion?: string | null | null;
+  jobs: Array<{
+  name: string;
+  conclusion: string | null | null;
+  log_tail?: string;
+}>;
+};
+  rerun?: boolean;
+  previous_run_id?: number;
 }>;
   commit_sha?: string;
   claim_token?: string;
 };
 
-export type IssueGateVerificationVerifyGatesV1Data = {
+export type GateClaimRequestDto = {
+  link_id: string;
+  rule_hash: string;
+  claim_token?: string;
+};
+
+export type GateClaimReleaseRequestDto = {
+  link_id: string;
+  rule_hash: string;
+  claim_token: string;
+};
+
+export type IssueGateVerificationGateStatusV1Data = {
   body?: never;
+  path: {
+    id: string;
+  };
+  query?: {
+    executor_type?: "human" | "agent" | "ci";
+  };
+  url: '/v1/issue/{id}/gate-status';
+};
+
+export type IssueGateVerificationGateStatusV1Responses = unknown;
+
+export type IssueGateVerificationGateStatusV1Errors = unknown;
+
+export type IssueGateVerificationVerifyGatesV1Data = {
+  body?: IssueGateVerificationVerifyGatesV1Body;
   path: {
     id: string;
   };
@@ -50,4 +98,30 @@ export type IssueGateVerificationReportGateResultsV1Data = {
 export type IssueGateVerificationReportGateResultsV1Responses = unknown;
 
 export type IssueGateVerificationReportGateResultsV1Errors = unknown;
+
+export type IssueGateVerificationClaimGateAttemptV1Data = {
+  body: GateClaimRequestDto;
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/v1/issue/{id}/gate-claims';
+};
+
+export type IssueGateVerificationClaimGateAttemptV1Responses = unknown;
+
+export type IssueGateVerificationClaimGateAttemptV1Errors = unknown;
+
+export type IssueGateVerificationReleaseGateClaimV1Data = {
+  body: GateClaimReleaseRequestDto;
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/v1/issue/{id}/gate-claims/release';
+};
+
+export type IssueGateVerificationReleaseGateClaimV1Responses = unknown;
+
+export type IssueGateVerificationReleaseGateClaimV1Errors = unknown;
 
