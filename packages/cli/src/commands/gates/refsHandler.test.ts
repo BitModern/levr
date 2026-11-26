@@ -16,6 +16,8 @@ import { executeRefs, formatRefs, resolveScope } from './refsHandler.js';
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../../../../..');
 const TS_FIXTURE = 'packages/code-intel/test-fixtures/ts-refs';
+const TS_NODENEXT_FIXTURE =
+  'packages/code-intel/test-fixtures/ts-refs-nodenext';
 const RUST_FIXTURE = 'packages/code-intel/test-fixtures/rust-refs';
 
 const flags = (
@@ -94,15 +96,28 @@ describe('gates refs — usage and scope (exit 2)', () => {
 });
 
 describe('gates refs — TypeScript verdicts', () => {
+  // On small fixtures, not on packages/db-core/src: scanning a real package
+  // took ~1 s idle and 5.1 s on a loaded CI runner, past vitest's 5 s
+  // default (internal). T1 covers a bundler package whose tsconfig is the
+  // scope root; T1b what the real package also exercised: NodeNext `.js`
+  // specifiers, an index barrel, and a scope below its tsconfig.
   it('T1 a symbol referenced from another module exits 0 and lists it', async () => {
+    const out = await executeRefs(flags({}), repoRoot);
+    expect(out.stderr).toBe('');
+    expect(out.exitCode).toBe(0);
+    expect(out.stdout).toMatch(/^PASS usedHelper/);
+    expect(out.stdout).toContain('consumer.ts');
+  });
+
+  it('T1b a NodeNext symbol imported through a .js barrel, scoped below its tsconfig, exits 0 and lists it', async () => {
     const out = await executeRefs(
-      flags({ symbol: 'GateDefinitionSeeder', scope: 'packages/db-core/src' }),
+      flags({ symbol: 'greet', scope: `${TS_NODENEXT_FIXTURE}/src` }),
       repoRoot,
     );
     expect(out.stderr).toBe('');
     expect(out.exitCode).toBe(0);
-    expect(out.stdout).toMatch(/^PASS GateDefinitionSeeder/);
-    expect(out.stdout).toContain('label.util.ts');
+    expect(out.stdout).toMatch(/^PASS greet/);
+    expect(out.stdout).toContain('use.ts');
   });
 
   it('T4 a symbol referenced only from tests exits 1 without --include-tests', async () => {
