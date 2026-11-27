@@ -2214,9 +2214,9 @@ function assertParamsRoot(node, bindingGateKey, resolver) {
 function assertCiWorkflowParams(perGate, gatePath) {
 	const parsed = CiWorkflowParamsSchema.safeParse(perGate);
 	if (parsed.success) return;
-	const issue$1 = parsed.error.issues[0];
-	const path = issue$1.path.length > 0 ? `${gatePath}.${issue$1.path.join(".")}` : gatePath;
-	throw new GateBindingConfigError(`config "${path}": ${issue$1.message}.`, path);
+	const issue$2 = parsed.error.issues[0];
+	const path = issue$2.path.length > 0 ? `${gatePath}.${issue$2.path.join(".")}` : gatePath;
+	throw new GateBindingConfigError(`config "${path}": ${issue$2.message}.`, path);
 }
 /**
 * `config.judge`: a preset id, or a custom judge
@@ -3171,6 +3171,55 @@ const ReviewLoopPrMergedEventSchema = z.object({
 const ReviewLoopEventSchema = z.discriminatedUnion("event", [ReviewLoopPushEventSchema, ReviewLoopPrMergedEventSchema]);
 
 //#endregion
+//#region ../shared/dist/issues/dependencies/blocking-relations.js
+/**
+* The one fold of the four blocking relation shapes (Plan ENG-12527, D1.1,
+* ENG-13042).
+*
+* `blocks`, `blocked_by`, `depends_on` and `is_dependency_of` all mean "one
+* issue cannot finish until another one is". This module is the only place
+* that knows which end of each shape is the blocked one and which is the
+* blocker, so the next-issue ranker (`buildRankingSnapshot`) and the
+* dependency model (`buildDependencyModel`) cannot disagree about what blocks
+* what (U1). `depends_on` and `is_dependency_of` are SOFT links (drawn dashed,
+* U6); the other two are HARD. Both kinds block.
+*
+* Pure and browser-safe: no imports.
+*/
+/**
+* Each blocking relation type name and how to read it: `blocked_by` and
+* `depends_on` forward, `blocks` and `is_dependency_of` in reverse.
+*/
+const BLOCKING_RELATION_SHAPES = Object.freeze({
+	blocked_by: Object.freeze({
+		direction: "forward",
+		strength: "hard"
+	}),
+	depends_on: Object.freeze({
+		direction: "forward",
+		strength: "soft"
+	}),
+	blocks: Object.freeze({
+		direction: "reverse",
+		strength: "hard"
+	}),
+	is_dependency_of: Object.freeze({
+		direction: "reverse",
+		strength: "soft"
+	})
+});
+/**
+* A Map, not the record above: a lookup by key on a plain object also finds
+* `constructor` and `__proto__`, which are not relation types.
+*/
+const SHAPE_BY_NAME = new Map(Object.entries(BLOCKING_RELATION_SHAPES));
+
+//#endregion
+//#region ../shared/dist/issues/next-issue/dependency-neighbourhood.js
+/** The blocking relation type names, lowercased, as the server matches them. */
+const BLOCKING_NAMES = new Set(Object.keys(BLOCKING_RELATION_SHAPES));
+
+//#endregion
 //#region ../shared/dist/issues/next-issue/job-profiles.js
 /** States where a deliverable waits for verification (QA's lead tier). */
 const VERIFICATION_STATE_NAMES = ["In Review", "Gates Pending"];
@@ -3215,7 +3264,7 @@ function promoteTypes(tiers, promoted) {
 }
 const QA_VERIFICATION_TIER = {
 	name: "verification",
-	matches: (issue$1) => nameMatches(issue$1.stateName, VERIFICATION_STATE_NAMES),
+	matches: (issue$2) => nameMatches(issue$2.stateName, VERIFICATION_STATE_NAMES),
 	reason: () => "waiting in verification"
 };
 /**
@@ -3226,11 +3275,11 @@ const QA_VERIFICATION_TIER = {
 */
 const PM_TRIAGE_TIER = {
 	name: "triage",
-	matches: (issue$1) => issue$1.stateType === "triage" || nameMatches(issue$1.typeName, ["Proposal", "Plan"]) && nameMatches(issue$1.stateName, PM_REVIEW_STATE_NAMES),
-	reason: (issue$1) => {
-		if (nameMatches(issue$1.typeName, ["Proposal"])) return "proposal awaiting review";
-		if (nameMatches(issue$1.typeName, ["Plan"])) return "plan in review";
-		if (nameMatches(issue$1.typeName, ["Decision"])) return "decision awaiting an answer";
+	matches: (issue$2) => issue$2.stateType === "triage" || nameMatches(issue$2.typeName, ["Proposal", "Plan"]) && nameMatches(issue$2.stateName, PM_REVIEW_STATE_NAMES),
+	reason: (issue$2) => {
+		if (nameMatches(issue$2.typeName, ["Proposal"])) return "proposal awaiting review";
+		if (nameMatches(issue$2.typeName, ["Plan"])) return "plan in review";
+		if (nameMatches(issue$2.typeName, ["Decision"])) return "decision awaiting an answer";
 		return "waiting in triage";
 	}
 };
@@ -3274,6 +3323,11 @@ const DUE_SOON_WINDOW_MS = 10080 * 60 * 1e3;
 * the client mapper (D4): if the two sides ever disagree on the order, this is
 * what they disagree against.
 *
+* The ranker reads what blocks what from the shared dependency model (Plan
+* ENG-12527 D9). The expected orders are for the model of these rows taken
+* as the whole workspace (`snapshotRowsDependencyInput(rows)`): every issue
+* here and nothing else.
+*
 * The actor is `user-me`, on team `team-1`. The completed issue is ENG-100,
 * a child of plan ENG-90; it was blocking ENG-101 (now free) and ENG-102 (still
 * blocked by ENG-300). `now` is 2026-10-23T12:00:00Z.
@@ -3283,8 +3337,13 @@ const DUE_SOON_WINDOW_MS = 10080 * 60 * 1e3;
 *    state type, each priority value including 0, each deadline bucket, each
 *    type tier, recency and identifier tiebreaks
 *  - a mirrored relation pair (ENG-129 ⇄ ENG-300) counted once
-*  - a hidden blocker (ENG-116 → X-999, absent everywhere)
-*  - an open blocker that exists only in `relationEndStates` (ENG-117 → out-1)
+*  - a blocker with no row (ENG-116 → x-999, absent everywhere: a private
+*    issue the caller cannot see): it releases (q-U10, A10, Plan ENG-12527 D9)
+*  - a blocker outside the pool (ENG-117 → out-1, an open issue on another
+*    team): the fixture's rows hold no row for it, so it releases here too;
+*    a device or server that holds out-1 parks ENG-117 behind it, unnamed
+*    (the client's `conformance-local-rows.ts` adds out-1 open and out-2
+*    closed for that case)
 *  - a closed blocker in the pool (ENG-118 → ENG-119, done) and a closed
 *    `depends_on` (ENG-130 → ENG-119)
 *  - a past snooze (ENG-114) and a future snooze (ENG-113)
@@ -3292,11 +3351,11 @@ const DUE_SOON_WINDOW_MS = 10080 * 60 * 1e3;
 *  - the blocking tier (Plan ENG-9686 D1), on five unassigned backlog Tasks
 *    that are otherwise equal (ENG-133..137, so no other pick moves): ENG-134
 *    blocks two open pool issues (ENG-127, ENG-300, one of them through a
-*    mirrored pair) and ranks first; ENG-135 blocks one out-of-pool open end
-*    (out-1); ENG-136 blocks only a hidden end (x-999: a private-team issue
-*    on the server, which reports it open AND uncounted; absent on the
-*    client) and ENG-137 only a done issue (ENG-119), both counting 0 like
-*    ENG-133, which blocks nothing
+*    mirrored pair) and ranks first; ENG-135 blocks only out-1, an end
+*    outside the pool with no row in the fixture (it counts 1 where out-1 is
+*    on the device); ENG-136 blocks only x-999 (no row: a private-team issue
+*    the caller cannot see) and ENG-137 only a done issue (ENG-119), all
+*    three counting 0 here like ENG-133, which blocks nothing
 *  - excluded rows present for every exclusion: finished (ENG-100, ENG-119,
 *    ENG-128), containers (ENG-90, ENG-123, ENG-124, ENG-126), someone else's
 *    (ENG-120, ENG-121, ENG-127, ENG-300) — the job tests slice the pool down
@@ -3335,7 +3394,7 @@ const T = {
 const CYCLE_ACTIVE = "cycle-active";
 const CYCLE_UPCOMING = "cycle-upcoming";
 const day = (d) => `2026-10-${d}T00:00:00.000Z`;
-const issue = (s) => ({
+const issue$1 = (s) => ({
 	id: `i-${s.n}`,
 	identifier: `ENG-${s.n}`,
 	title: s.title ?? `Issue ${s.n}`,
@@ -3489,7 +3548,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 			ends_at: "2026-11-02T00:00:00.000Z"
 		}],
 		issues: [
-			issue({
+			issue$1({
 				n: 90,
 				state: S.inProgress,
 				priority: 2,
@@ -3498,7 +3557,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "23",
 				title: "Plan ENG-90"
 			}),
-			issue({
+			issue$1({
 				n: 100,
 				state: S.done,
 				priority: 3,
@@ -3508,7 +3567,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				parent: "i-90",
 				title: "Completed"
 			}),
-			issue({
+			issue$1({
 				n: 101,
 				state: S.todo,
 				priority: 3,
@@ -3517,7 +3576,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "20",
 				title: "Unblocked by 100"
 			}),
-			issue({
+			issue$1({
 				n: 102,
 				state: S.todo,
 				priority: 1,
@@ -3526,7 +3585,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "14",
 				title: "Still blocked"
 			}),
-			issue({
+			issue$1({
 				n: 103,
 				state: S.todo,
 				priority: 2,
@@ -3536,7 +3595,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				parent: "i-90",
 				title: "Sibling"
 			}),
-			issue({
+			issue$1({
 				n: 104,
 				state: S.inProgress,
 				priority: 3,
@@ -3545,7 +3604,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "22",
 				title: "Mine in progress"
 			}),
-			issue({
+			issue$1({
 				n: 105,
 				state: S.todo,
 				priority: 1,
@@ -3554,7 +3613,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "22",
 				title: "Mine urgent"
 			}),
-			issue({
+			issue$1({
 				n: 106,
 				state: S.backlog,
 				priority: 2,
@@ -3564,7 +3623,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				due: day("20"),
 				title: "Mine backlog overdue"
 			}),
-			issue({
+			issue$1({
 				n: 107,
 				state: S.inProgress,
 				priority: 1,
@@ -3573,7 +3632,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "21",
 				title: "Unowned in progress"
 			}),
-			issue({
+			issue$1({
 				n: 108,
 				state: S.todo,
 				priority: 0,
@@ -3582,7 +3641,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "22",
 				title: "No priority"
 			}),
-			issue({
+			issue$1({
 				n: 109,
 				state: S.todo,
 				priority: 4,
@@ -3591,7 +3650,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "21",
 				title: "Low incident"
 			}),
-			issue({
+			issue$1({
 				n: 110,
 				state: S.todo,
 				priority: 3,
@@ -3601,7 +3660,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				cycle: CYCLE_ACTIVE,
 				title: "In active cycle"
 			}),
-			issue({
+			issue$1({
 				n: 111,
 				state: S.todo,
 				priority: 3,
@@ -3610,7 +3669,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "10",
 				title: "Doc"
 			}),
-			issue({
+			issue$1({
 				n: 112,
 				state: S.todo,
 				priority: 3,
@@ -3619,7 +3678,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "21",
 				title: "Untyped"
 			}),
-			issue({
+			issue$1({
 				n: 113,
 				state: S.todo,
 				priority: 1,
@@ -3629,7 +3688,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				snoozed: "2026-11-01T00:00:00.000Z",
 				title: "Snoozed"
 			}),
-			issue({
+			issue$1({
 				n: 114,
 				state: S.todo,
 				priority: 3,
@@ -3639,7 +3698,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				snoozed: day("01"),
 				title: "Snooze expired"
 			}),
-			issue({
+			issue$1({
 				n: 115,
 				state: S.blocked,
 				priority: 1,
@@ -3648,7 +3707,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "19",
 				title: "Blocked state"
 			}),
-			issue({
+			issue$1({
 				n: 116,
 				state: S.todo,
 				priority: 1,
@@ -3657,7 +3716,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "14",
 				title: "Hidden blocker"
 			}),
-			issue({
+			issue$1({
 				n: 117,
 				state: S.todo,
 				priority: 1,
@@ -3666,7 +3725,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "14",
 				title: "Outside-pool blocker"
 			}),
-			issue({
+			issue$1({
 				n: 118,
 				state: S.todo,
 				priority: 3,
@@ -3675,7 +3734,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "18",
 				title: "Closed blocker"
 			}),
-			issue({
+			issue$1({
 				n: 119,
 				state: S.done,
 				priority: 3,
@@ -3684,7 +3743,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "01",
 				title: "Done blocker"
 			}),
-			issue({
+			issue$1({
 				n: 120,
 				state: S.inReview,
 				priority: 2,
@@ -3693,7 +3752,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "21",
 				title: "Other in review"
 			}),
-			issue({
+			issue$1({
 				n: 121,
 				state: S.gatesPending,
 				priority: 3,
@@ -3702,7 +3761,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "21",
 				title: "Other gates pending"
 			}),
-			issue({
+			issue$1({
 				n: 122,
 				state: S.triage,
 				priority: 2,
@@ -3711,7 +3770,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "21",
 				title: "Triage bug"
 			}),
-			issue({
+			issue$1({
 				n: 123,
 				state: S.triage,
 				priority: 3,
@@ -3720,7 +3779,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "20",
 				title: "Proposal"
 			}),
-			issue({
+			issue$1({
 				n: 124,
 				state: S.planReview,
 				priority: 2,
@@ -3729,7 +3788,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "20",
 				title: "Plan in review"
 			}),
-			issue({
+			issue$1({
 				n: 125,
 				state: S.triage,
 				priority: 0,
@@ -3738,7 +3797,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "20",
 				title: "Decision"
 			}),
-			issue({
+			issue$1({
 				n: 126,
 				state: S.todo,
 				priority: 1,
@@ -3747,7 +3806,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "20",
 				title: "Epic"
 			}),
-			issue({
+			issue$1({
 				n: 127,
 				state: S.todo,
 				priority: 1,
@@ -3756,7 +3815,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "20",
 				title: "Other task"
 			}),
-			issue({
+			issue$1({
 				n: 128,
 				state: S.canceled,
 				priority: 1,
@@ -3765,7 +3824,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "01",
 				title: "Canceled"
 			}),
-			issue({
+			issue$1({
 				n: 129,
 				state: S.todo,
 				priority: 3,
@@ -3774,7 +3833,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "13",
 				title: "Mirrored pair"
 			}),
-			issue({
+			issue$1({
 				n: 130,
 				state: S.todo,
 				priority: 3,
@@ -3783,7 +3842,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "17",
 				title: "Depends on done"
 			}),
-			issue({
+			issue$1({
 				n: 131,
 				state: S.todo,
 				priority: 2,
@@ -3793,7 +3852,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				due: day("27"),
 				title: "Due soon"
 			}),
-			issue({
+			issue$1({
 				n: 132,
 				state: S.todo,
 				priority: 2,
@@ -3803,7 +3862,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				sla: "at_risk",
 				title: "SLA at risk"
 			}),
-			...Object.entries(BLOCKING_TIER_TITLES).map(([n, title]) => issue({
+			...Object.entries(BLOCKING_TIER_TITLES).map(([n, title]) => issue$1({
 				n: Number(n),
 				state: S.backlog,
 				priority: 3,
@@ -3812,7 +3871,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 				updated: "09",
 				title
 			})),
-			issue({
+			issue$1({
 				n: 300,
 				state: S.todo,
 				priority: 2,
@@ -3841,16 +3900,110 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 			rel(135, "blocks", "out-1"),
 			rel(136, "blocks", "x-999"),
 			rel(137, "is_dependency_of", 119)
-		],
-		relationEndStates: {
-			"out-1": "open",
-			"out-2": "closed"
-		}
+		]
 	},
 	expected: {
 		dev: [
 			"ENG-104",
 			"ENG-105",
+			"ENG-116",
+			"ENG-117",
+			"ENG-131",
+			"ENG-132",
+			"ENG-118",
+			"ENG-114",
+			"ENG-130",
+			"ENG-106",
+			"ENG-101",
+			"ENG-103",
+			"ENG-107",
+			"ENG-110",
+			"ENG-111",
+			"ENG-112",
+			"ENG-108",
+			"ENG-109",
+			"ENG-122",
+			"ENG-134",
+			"ENG-133",
+			"ENG-135",
+			"ENG-136",
+			"ENG-137",
+			"ENG-115",
+			"ENG-102",
+			"ENG-113",
+			"ENG-129"
+		],
+		qa: [
+			"ENG-120",
+			"ENG-121",
+			"ENG-104",
+			"ENG-105",
+			"ENG-116",
+			"ENG-117",
+			"ENG-131",
+			"ENG-132",
+			"ENG-130",
+			"ENG-118",
+			"ENG-114",
+			"ENG-106",
+			"ENG-101",
+			"ENG-103",
+			"ENG-107",
+			"ENG-110",
+			"ENG-111",
+			"ENG-112",
+			"ENG-108",
+			"ENG-109",
+			"ENG-122",
+			"ENG-134",
+			"ENG-133",
+			"ENG-135",
+			"ENG-136",
+			"ENG-137",
+			"ENG-115",
+			"ENG-102",
+			"ENG-113",
+			"ENG-129"
+		],
+		pm: [
+			"ENG-122",
+			"ENG-123",
+			"ENG-125",
+			"ENG-124",
+			"ENG-104",
+			"ENG-105",
+			"ENG-116",
+			"ENG-117",
+			"ENG-131",
+			"ENG-132",
+			"ENG-118",
+			"ENG-114",
+			"ENG-130",
+			"ENG-106",
+			"ENG-101",
+			"ENG-103",
+			"ENG-107",
+			"ENG-110",
+			"ENG-111",
+			"ENG-112",
+			"ENG-108",
+			"ENG-109",
+			"ENG-134",
+			"ENG-133",
+			"ENG-135",
+			"ENG-136",
+			"ENG-137",
+			"ENG-115",
+			"ENG-102",
+			"ENG-113",
+			"ENG-129"
+		]
+	},
+	expectedWithOutsideBlocker: {
+		dev: [
+			"ENG-104",
+			"ENG-105",
+			"ENG-116",
 			"ENG-131",
 			"ENG-132",
 			"ENG-118",
@@ -3874,7 +4027,6 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 			"ENG-115",
 			"ENG-102",
 			"ENG-113",
-			"ENG-116",
 			"ENG-117",
 			"ENG-129"
 		],
@@ -3883,6 +4035,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 			"ENG-121",
 			"ENG-104",
 			"ENG-105",
+			"ENG-116",
 			"ENG-131",
 			"ENG-132",
 			"ENG-130",
@@ -3906,7 +4059,6 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 			"ENG-115",
 			"ENG-102",
 			"ENG-113",
-			"ENG-116",
 			"ENG-117",
 			"ENG-129"
 		],
@@ -3917,6 +4069,7 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 			"ENG-124",
 			"ENG-104",
 			"ENG-105",
+			"ENG-116",
 			"ENG-131",
 			"ENG-132",
 			"ENG-118",
@@ -3939,10 +4092,509 @@ const NEXT_ISSUE_CONFORMANCE_FIXTURE = {
 			"ENG-115",
 			"ENG-102",
 			"ENG-113",
-			"ENG-116",
 			"ENG-117",
 			"ENG-129"
 		]
+	}
+};
+
+//#endregion
+//#region ../shared/dist/issues/dependencies/build-dependency-model.js
+const NO_WAITS = Object.freeze([]);
+const NO_LINKS = Object.freeze([]);
+const NO_IDS = Object.freeze([]);
+/** An `IssueIdSet` over the model's index table; `has` builds its lookup on first use. */
+var IndexedIdSet = class {
+	ids;
+	indexOf;
+	members;
+	lookup = null;
+	constructor(ids, indexOf, members) {
+		this.ids = ids;
+		this.indexOf = indexOf;
+		this.members = members;
+	}
+	get size() {
+		return this.members.length;
+	}
+	has(id) {
+		const index = this.indexOf.get(id);
+		if (index === void 0) return false;
+		this.lookup ??= new Set(this.members);
+		return this.lookup.has(index);
+	}
+	*[Symbol.iterator]() {
+		for (const index of this.members) yield this.ids[index];
+	}
+};
+const EMPTY_ID_SET = new IndexedIdSet(NO_IDS, /* @__PURE__ */ new Map(), new Int32Array(0));
+
+//#endregion
+//#region ../shared/dist/issues/dependencies/dependency-example-fixtures.js
+/**
+* Made-up rows for the dependency model, with the answers each one must give
+* (Plan ENG-12527, D1.6, ENG-13042).
+*
+* James's three Miro examples and one small case per agreed rule (N1, N2, U3,
+* U5, U6, U10, answer 5, the parent loop of audit E2). Exported from the
+* package barrel, like `NEXT_ISSUE_CONFORMANCE_FIXTURE`, so the client's hook
+* (D2) and layout (D4) tests build on the same rows.
+*
+* Every id, row and link here is invented. Nothing is copied or derived from a
+* real workspace. Ids are short labels (`A`, `B2`); there are no titles.
+* Each link is stored the way the device stores it: the row and its mirror
+* (ENG-5103).
+*
+* Pure and browser-safe: types only, no runtime imports.
+*/
+const PROJECT = "project-examples";
+function issue(id, parentId = null, stateType = "to_do", archived = false) {
+	return {
+		id,
+		parentId,
+		projectId: PROJECT,
+		stateType,
+		archived
+	};
+}
+/** `blocker` blocks `blocked`: the `blocks` row and its `blocked_by` mirror. */
+function blocks(blocker, blocked) {
+	return [{
+		issueId: blocker,
+		relatedIssueId: blocked,
+		relationType: "blocks"
+	}, {
+		issueId: blocked,
+		relatedIssueId: blocker,
+		relationType: "blocked_by"
+	}];
+}
+/** `dependant` depends on `dependency` (soft, U6): `depends_on` and its mirror. */
+function dependsOn(dependant, dependency) {
+	return [{
+		issueId: dependant,
+		relatedIssueId: dependency,
+		relationType: "depends_on"
+	}, {
+		issueId: dependency,
+		relatedIssueId: dependant,
+		relationType: "is_dependency_of"
+	}];
+}
+/**
+* The issues of james's examples: parents A, B, C and D with their
+* sub-issues. Parent A has a second open sub-issue, A2, so finishing A1 alone
+* does not finish A (B3 also waits on A).
+*/
+function jamesIssues() {
+	return [
+		issue("A"),
+		issue("A1", "A"),
+		issue("A2", "A"),
+		issue("B"),
+		issue("B1", "B"),
+		issue("B2", "B"),
+		issue("B3", "B"),
+		issue("B4", "B"),
+		issue("B5", "B"),
+		issue("C"),
+		issue("C1", "C"),
+		issue("C2", "C"),
+		issue("C3", "C"),
+		issue("D"),
+		issue("D1", "D"),
+		issue("D2", "D")
+	];
+}
+const B_ALL = [
+	"B1",
+	"B2",
+	"B3",
+	"B4",
+	"B5"
+];
+const jamesExample1 = {
+	title: "james example 1: A1 blocks B1 and Parent B, A blocks B3, B2 blocks C2 and B4, C1 blocks C3, D1 blocks D2",
+	input: {
+		issues: jamesIssues(),
+		links: [
+			...blocks("A1", "B1"),
+			...blocks("A1", "B"),
+			...blocks("A", "B3"),
+			...blocks("B2", "C2"),
+			...blocks("B2", "B4"),
+			...blocks("C1", "C3"),
+			...blocks("D1", "D2")
+		]
+	},
+	expected: {
+		A: {
+			status: "free",
+			isUnit: false,
+			blockingDirect: B_ALL,
+			blockingIndirect: ["C2"],
+			unblocks: [
+				"B1",
+				"B2",
+				"B3",
+				"B5"
+			]
+		},
+		A1: {
+			status: "free",
+			isUnit: true,
+			blockingDirect: B_ALL,
+			blockingIndirect: ["C2"],
+			unblocks: [
+				"B1",
+				"B2",
+				"B5"
+			]
+		},
+		A2: {
+			blockingDirect: [],
+			blockingIndirect: [],
+			unblocks: []
+		},
+		B: {
+			status: "waiting",
+			isUnit: false,
+			blockingDirect: ["C2"],
+			blockingIndirect: [],
+			unblocks: ["C2"]
+		},
+		B2: {
+			status: "waiting",
+			blockingDirect: ["B4", "C2"],
+			unblocks: ["C2"]
+		},
+		B4: {
+			status: "waiting",
+			unblocks: []
+		},
+		C: {
+			blockingDirect: [],
+			blockingIndirect: []
+		},
+		C2: { status: "waiting" },
+		D: {
+			blockingDirect: [],
+			blockingIndirect: []
+		},
+		D2: { status: "waiting" }
+	}
+};
+const jamesExample2 = {
+	title: "james example 2: as example 1, but A1 blocks B2 instead of Parent B",
+	input: {
+		issues: jamesIssues(),
+		links: [
+			...blocks("A1", "B1"),
+			...blocks("A1", "B2"),
+			...blocks("A", "B3"),
+			...blocks("B2", "C2"),
+			...blocks("B2", "B4"),
+			...blocks("C1", "C3"),
+			...blocks("D1", "D2")
+		]
+	},
+	expected: {
+		A: {
+			blockingDirect: [
+				"B1",
+				"B2",
+				"B3"
+			],
+			blockingIndirect: ["B4", "C2"]
+		},
+		A1: {
+			blockingDirect: ["B1", "B2"],
+			blockingIndirect: ["B4", "C2"],
+			unblocks: ["B1", "B2"]
+		},
+		B: {
+			status: "free",
+			blockingDirect: ["C2"],
+			blockingIndirect: []
+		}
+	}
+};
+const jamesExample3 = {
+	title: "james example 3: as example 2, but B2 blocks C1 instead of C2 (and C1 blocks C3)",
+	input: {
+		issues: jamesIssues(),
+		links: [
+			...blocks("A1", "B1"),
+			...blocks("A1", "B2"),
+			...blocks("A", "B3"),
+			...blocks("B2", "C1"),
+			...blocks("B2", "B4"),
+			...blocks("C1", "C3"),
+			...blocks("D1", "D2")
+		]
+	},
+	expected: {
+		A: {
+			blockingDirect: [
+				"B1",
+				"B2",
+				"B3"
+			],
+			blockingIndirect: [
+				"B4",
+				"C1",
+				"C3"
+			]
+		},
+		B: {
+			blockingDirect: ["C1"],
+			blockingIndirect: ["C3"]
+		},
+		C: {
+			blockingDirect: [],
+			blockingIndirect: []
+		}
+	}
+};
+const unitWithDoneSubIssues = {
+	title: "N1: X blocks P, whose three sub-issues are done, so P is one unit; Y blocks Q, which still has an open sub-issue",
+	input: {
+		issues: [
+			issue("X"),
+			issue("P"),
+			issue("P1", "P", "done"),
+			issue("P2", "P", "done"),
+			issue("P3", "P", "canceled"),
+			issue("Y"),
+			issue("Q"),
+			issue("Q1", "Q"),
+			issue("Q2", "Q", "done")
+		],
+		links: [...blocks("X", "P"), ...blocks("Y", "Q")]
+	},
+	expected: {
+		X: {
+			blockingDirect: ["P"],
+			unblocks: ["P"]
+		},
+		P: {
+			status: "waiting",
+			isUnit: true
+		},
+		Y: {
+			blockingDirect: ["Q1"],
+			unblocks: ["Q1"]
+		},
+		Q: {
+			status: "waiting",
+			isUnit: false
+		},
+		Q1: {
+			status: "waiting",
+			isUnit: true
+		}
+	}
+};
+const ring = {
+	title: "N2: R1 blocks R2 and R2 blocks R1, so they wait on each other",
+	input: {
+		issues: [issue("R1"), issue("R2")],
+		links: [...blocks("R1", "R2"), ...blocks("R2", "R1")]
+	},
+	expected: {
+		R1: {
+			status: "waiting",
+			blockingDirect: ["R2"],
+			blockingIndirect: [],
+			unblocks: ["R2"],
+			loop: ["R1", "R2"]
+		},
+		R2: {
+			status: "waiting",
+			blockingDirect: ["R1"],
+			blockingIndirect: [],
+			unblocks: ["R1"],
+			loop: ["R1", "R2"]
+		}
+	}
+};
+const hardAndSoftOnOnePair = {
+	title: "U6: H1 blocks H2 and H2 also depends on H1 (one hard link); S2 only depends on S1 (soft)",
+	input: {
+		issues: [
+			issue("H1"),
+			issue("H2"),
+			issue("S1"),
+			issue("S2")
+		],
+		links: [
+			...blocks("H1", "H2"),
+			...dependsOn("H2", "H1"),
+			...dependsOn("S2", "S1")
+		]
+	},
+	expected: {
+		H1: { blockingDirect: ["H2"] },
+		H2: { status: "waiting" },
+		S1: {
+			blockingDirect: ["S2"],
+			unblocks: ["S2"]
+		},
+		S2: { status: "waiting" }
+	}
+};
+const blockerNotAvailable = {
+	title: "U3 and q-U10: N1 is blocked only by an issue that is not on the device; N2 also by an open N3",
+	input: {
+		issues: [
+			issue("N1"),
+			issue("N2"),
+			issue("N3")
+		],
+		links: [
+			...blocks("not-on-device", "N1"),
+			...blocks("not-on-device", "N2"),
+			...blocks("N3", "N2")
+		]
+	},
+	expected: {
+		N1: {
+			status: "free",
+			waitsOn: []
+		},
+		N2: {
+			status: "waiting",
+			waitsOn: ["N3"]
+		},
+		N3: {
+			blockingDirect: ["N2"],
+			unblocks: ["N2"]
+		}
+	}
+};
+const archivedRows = {
+	title: "U10: rows marked archived (one open, one done) block Q1 and Q2, and an archived sub-issue sits under P",
+	input: {
+		issues: [
+			issue("AR1", null, "to_do", true),
+			issue("AR2", null, "done", true),
+			issue("Q1"),
+			issue("Q2"),
+			issue("P"),
+			issue("AC", "P", "to_do", true)
+		],
+		links: [...blocks("AR1", "Q1"), ...blocks("AR2", "Q2")]
+	},
+	expected: {
+		Q1: {
+			status: "free",
+			waitsOn: []
+		},
+		Q2: {
+			status: "free",
+			waitsOn: []
+		},
+		P: { isUnit: true }
+	}
+};
+const ownAncestorLinks = {
+	title: "U5: A1 blocks its own parent A, and G blocks its grandchild L: both links are ignored",
+	input: {
+		issues: [
+			issue("A"),
+			issue("A1", "A"),
+			issue("G"),
+			issue("M", "G"),
+			issue("L", "M")
+		],
+		links: [...blocks("A1", "A"), ...blocks("G", "L")]
+	},
+	expected: {
+		A: {
+			status: "free",
+			blockingDirect: []
+		},
+		A1: {
+			status: "free",
+			blockingDirect: [],
+			unblocks: []
+		},
+		G: {
+			blockingDirect: [],
+			unblocks: []
+		},
+		L: {
+			status: "free",
+			ancestorIds: ["M", "G"]
+		}
+	}
+};
+const inProgressWaiting = {
+	title: "answer 5: W is in progress and blocked by O, so it waits; S and NB (a \"Blocked\" state of type in_progress) are started",
+	input: {
+		issues: [
+			issue("O"),
+			issue("W", null, "in_progress"),
+			issue("S", null, "in_progress"),
+			issue("NB", null, "in_progress"),
+			issue("F", null, "backlog")
+		],
+		links: [...blocks("O", "W")]
+	},
+	expected: {
+		O: {
+			status: "free",
+			unblocks: ["W"]
+		},
+		W: {
+			status: "waiting",
+			inProgress: true
+		},
+		S: {
+			status: "started",
+			inProgress: true
+		},
+		NB: { status: "started" },
+		F: {
+			status: "free",
+			inProgress: false
+		}
+	}
+};
+const parentLoop = {
+	title: "audit E2: L1 and L2 are each the parent of the other, S is its own parent, C sits under L1, and K blocks L1",
+	input: {
+		issues: [
+			issue("L1", "L2"),
+			issue("L2", "L1"),
+			issue("S", "S"),
+			issue("C", "L1"),
+			issue("K")
+		],
+		links: [...blocks("K", "L1")]
+	},
+	expected: {
+		L1: {
+			ancestorIds: [],
+			status: "waiting",
+			isUnit: false
+		},
+		L2: {
+			ancestorIds: [],
+			isUnit: true
+		},
+		S: {
+			ancestorIds: [],
+			isUnit: true
+		},
+		C: {
+			ancestorIds: ["L1"],
+			status: "waiting"
+		},
+		K: {
+			blockingDirect: ["C"],
+			unblocks: ["C"]
+		}
 	}
 };
 
