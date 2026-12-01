@@ -706,8 +706,14 @@ const JUDGE_PRESET_IDS = [
 * `--effort` with a suffixed id, so the pin is `--model <id>` alone. The
 * seeded `default_verification_rule.model` (db-core `L4_JUDGE_MODEL`) is read
 * from this preset's argv, so the two cannot drift.
+*
+* ENG-18666: `gemini-3.8-flash-low` left agy's roster when Gemini 4 shipped,
+* and every agy-judged gate failed with "model … is not recognized". Hydrogen
+* is Gemini 4's fast tier, the successor to Flash; at `-low` it judged a
+* 30 KB prompt in ~6s, well inside `l4-judge.sh`'s 22s budget (Neon low took
+* ~10s). Re-check against `agy models` when every judge gate fails at once.
 */
-const AGY_MODEL = "gemini-3.8-flash-low";
+const AGY_MODEL = "gemini-4-hydrogen-low";
 /** Redirect that closes stdin for an argument-mode judge. */
 const CLOSED_STDIN = "</dev/null";
 const JUDGE_PRESETS = Object.freeze({
