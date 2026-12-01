@@ -341,11 +341,11 @@ async function liveOnboardingDeps(base) {
 			})).ok;
 		},
 		async gatesStatus() {
-			const { liveGatesSetupStatus } = await import("./setupHandler-Mqmkmsgb.js");
+			const { liveGatesSetupStatus } = await import("./setupHandler-kEjhmJ0w.js");
 			return liveGatesSetupStatus(stepContext().ctx);
 		},
 		async gatesSetup() {
-			const { gatesSetupHandler } = await import("./setupHandler-Mqmkmsgb.js");
+			const { gatesSetupHandler } = await import("./setupHandler-kEjhmJ0w.js");
 			const step = stepContext();
 			await gatesSetupHandler.call(step.ctx, {
 				"dry-run": false,

@@ -4,7 +4,7 @@ import { COMPLETION_SHELLS } from "./completionHandler-CQMdpN_f.js";
 import { COVERAGE_DEFAULT_EXCLUDES } from "./coverage-defaults-SDxhaaeS.js";
 import "./gate-op-CwdeSCdh.js";
 import { gatesInspectCommand } from "./inspect-BWJwwaaR.js";
-import { gatesWaitCommand } from "./wait-5cmwB0xF.js";
+import { gatesWaitCommand } from "./wait-R1l9YCgk.js";
 import { buildApplication, buildCommand, buildRouteMap, proposeCompletions, run, text_en } from "@stricli/core";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
@@ -605,7 +605,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { listHandler } = await import("./listHandler-B5inhCLL.js");
+		const { listHandler } = await import("./listHandler-DHqiXYFD.js");
 		return listHandler;
 	}
 });
@@ -643,7 +643,7 @@ Examples:
 		flags: {}
 	},
 	loader: async () => {
-		const { selectHandler } = await import("./selectHandler-LYtn5JOP.js");
+		const { selectHandler } = await import("./selectHandler-BTWYlExm.js");
 		return selectHandler;
 	}
 });
@@ -660,7 +660,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { currentHandler } = await import("./currentHandler-Ck1gD70W.js");
+		const { currentHandler } = await import("./currentHandler-CXPXzySM.js");
 		return currentHandler;
 	}
 });
@@ -709,7 +709,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesBindingsExportHandler } = await import("./bindingsHandler-wdvjm7HK.js");
+		const { gatesBindingsExportHandler } = await import("./bindingsHandler-B9wm-Ygp.js");
 		return gatesBindingsExportHandler;
 	}
 });
@@ -796,7 +796,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { gatesBindingsImportHandler } = await import("./bindingsHandler-wdvjm7HK.js");
+		const { gatesBindingsImportHandler } = await import("./bindingsHandler-B9wm-Ygp.js");
 		return gatesBindingsImportHandler;
 	}
 });
@@ -814,8 +814,8 @@ async function gatesCiRunHandler(flags, opJson) {
 		this.process.exitCode = 1;
 		return;
 	}
-	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-BuAjwlbV.js");
-	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-6nI_NrDN.js");
+	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-DtrUbAb4.js");
+	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-BgfBAysh.js");
 	let op;
 	try {
 		op = parseCiOp(raw);
@@ -835,7 +835,7 @@ async function gatesCiRunHandler(flags, opJson) {
 			background: true
 		});
 		out(describeOutcome(outcome));
-		const { outcomeFails } = await import("./wait-CGn8Pc8R.js");
+		const { outcomeFails } = await import("./wait-BgCwtTB-.js");
 		this.process.exitCode = outcomeFails(outcome) ? 1 : 0;
 	} catch (error) {
 		if (!(error instanceof CiWorkflowError)) throw error;
@@ -1210,7 +1210,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesRunHandler } = await import("./runHandler-BuAjwlbV.js");
+		const { gatesRunHandler } = await import("./runHandler-DtrUbAb4.js");
 		return gatesRunHandler;
 	}
 });
@@ -1291,7 +1291,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesSetupHandler } = await import("./setupHandler-Mqmkmsgb.js");
+		const { gatesSetupHandler } = await import("./setupHandler-kEjhmJ0w.js");
 		return gatesSetupHandler;
 	}
 });
@@ -1301,8 +1301,8 @@ Examples:
 async function gatesStatusHandler(flags, issue) {
 	if (flags.verbose) this.logger.setVerbose(true);
 	const out = (s) => this.process.stdout.write(`${s}\n`);
-	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-BuAjwlbV.js");
-	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-6nI_NrDN.js");
+	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-DtrUbAb4.js");
+	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-BgfBAysh.js");
 	const session = await openGateSession.call(this, flags["workspace-id"]);
 	if (!session) return;
 	const resolved = await resolveIssueRef.call(this, issue, session.workspaceId);
@@ -1316,7 +1316,7 @@ async function gatesStatusHandler(flags, issue) {
 			out(`${gate.gate_name ?? gate.link_id}: ${gate.status}`);
 		}
 		const outcomes = await checkIssueCiGates(deps, resolved.issueId, void 0, /* @__PURE__ */ new Map(), 1);
-		const { outcomeFails } = await import("./wait-CGn8Pc8R.js");
+		const { outcomeFails } = await import("./wait-BgCwtTB-.js");
 		this.process.exitCode = outcomes.some(outcomeFails) ? 1 : 0;
 	} catch (error) {
 		if (!(error instanceof CiWorkflowError)) throw error;
@@ -1563,8 +1563,167 @@ Examples:
 });
 
 //#endregion
+//#region src/commands/rules/check.ts
+const rulesCheckCommand = buildCommand({
+	docs: {
+		brief: "Compare the rule tags in md files with Levr",
+		fullDescription: `Find every rule tag (<!-- levr:rule RULE-n vN <hash> -->) in the tracked .md
+files, or under [path], parse and hash each tagged list item, and compare it
+with the rule in Levr: in_sync, stale_version, edited, conflict, missing or
+orphaned. Untagged bullets beside tagged ones are reported as
+untagged_candidate; a key Levr does not know as unknown_key.
+
+Read-only unless --propose or --publish is given. --propose, from any branch,
+files a pending version for each edited block of an active rule (and for a
+conflict, against Levr's current version), records no placement, and moves
+the block's tag to the text it filed, at the version it becomes once
+accepted (the current version + 1), so accepting it needs no commit. A later check
+asks Levr what became of that text: pending (left alone), rejected
+(rejected_version: \`levr rules write\` reverts it) or accepted (in_sync, no
+commit needed). A file merely behind an accepted version reads stale_version,
+never conflict. --publish runs only on the repository's
+default branch (refused elsewhere with PUBLISH_DEFAULT_BRANCH_ONLY, before any
+API call): it records the placements in Levr and files a pending version for
+each edited block of an active rule.
+
+Exit code: 0 when every block is in sync, 1 otherwise; with --report, 0 except
+on a malformed tag. 2 for a usage, connection or API error.
+
+Examples:
+  levr rules check --report
+  levr rules check docs --report
+  levr rules check --report --no-remote
+  levr rules check --report --publish
+  levr rules check CLAUDE.md --propose`
+	},
+	parameters: {
+		positional: {
+			kind: "tuple",
+			parameters: [{
+				parse: String,
+				brief: "File or directory to check (default: the whole repository)",
+				placeholder: "path",
+				optional: true
+			}]
+		},
+		flags: {
+			report: {
+				kind: "boolean",
+				default: false,
+				brief: "Exit 0 unless a tag is malformed"
+			},
+			propose: {
+				kind: "boolean",
+				optional: true,
+				brief: "File a pending version for each edited block of an active rule (any branch; records no placement)"
+			},
+			publish: {
+				kind: "boolean",
+				default: false,
+				brief: "Record placements and file pending versions (default branch only)"
+			},
+			"no-remote": {
+				kind: "boolean",
+				default: false,
+				brief: "Check tag syntax only: no Levr call (for runs without a credential)"
+			},
+			"workspace-id": {
+				kind: "parsed",
+				parse: String,
+				brief: "Workspace ID (for a login token with several workspaces)",
+				placeholder: "uuid",
+				optional: true
+			}
+		}
+	},
+	loader: async () => {
+		const { rulesCheckHandler } = await import("./checkHandler-CpMr5FBd.js");
+		return rulesCheckHandler;
+	}
+});
+
+//#endregion
+//#region src/commands/rules/write.ts
+const rulesWriteCommand = buildCommand({
+	docs: {
+		brief: "Write one rule into an md file as a tagged list item",
+		fullDescription: `Insert or update the tagged list item for RULE-n in --file, from the rule as
+Levr holds it. Only that item changes. A file that cannot be read, or whose
+tags are malformed, is refused; a block that is conflict, edited or orphaned
+is never written. A converged block gets a fresh tag and unchanged text.
+
+The command never records the placement in Levr: it prints it. Commit the
+write, then run \`levr rules check --publish\` on the default branch, which
+records only committed files. --publish is refused. --file must be an .md
+file inside the repository.
+
+--section must match a heading exactly (case aside); a miss names the close
+headings. --create-section adds a missing one at the end of the file.
+
+A block whose text waits as a pending version is left alone; one whose filed
+version was rejected is reverted to Levr's text. An edited or conflicting
+block is refused unless --force, which takes Levr's text.
+
+Examples:
+  levr rules write RULE-12 --file CLAUDE.md --section "Lessons Learned"
+  levr rules write RULE-12 --file AGENTS.md --section "Rules" --create-section`
+	},
+	parameters: {
+		positional: {
+			kind: "tuple",
+			parameters: [{
+				parse: String,
+				brief: "The rule key, e.g. RULE-12",
+				placeholder: "key"
+			}]
+		},
+		flags: {
+			file: {
+				kind: "parsed",
+				parse: String,
+				brief: "The md file to write",
+				placeholder: "path"
+			},
+			section: {
+				kind: "parsed",
+				parse: String,
+				brief: "Heading to add a new item under (default: end of file)",
+				placeholder: "heading",
+				optional: true
+			},
+			force: {
+				kind: "boolean",
+				optional: true,
+				brief: "Overwrite an edited or conflicting block with Levr's current text"
+			},
+			"create-section": {
+				kind: "boolean",
+				optional: true,
+				brief: "Add \"## <section>\" at the end of the file when it has no such heading"
+			},
+			publish: {
+				kind: "boolean",
+				default: false,
+				brief: "Refused: commit the write, then run `levr rules check --publish`"
+			},
+			"workspace-id": {
+				kind: "parsed",
+				parse: String,
+				brief: "Workspace ID (for a login token with several workspaces)",
+				placeholder: "uuid",
+				optional: true
+			}
+		}
+	},
+	loader: async () => {
+		const { rulesWriteHandler } = await import("./writeHandler-CO7mTZyR.js");
+		return rulesWriteHandler;
+	}
+});
+
+//#endregion
 //#region package.json
-var version = "0.13.2";
+var version = "0.13.3";
 
 //#endregion
 //#region src/app.ts
@@ -1610,6 +1769,13 @@ const resultRoutes = buildRouteMap({
 	routes: { append: resultAppendCommand },
 	docs: { brief: "Work with execution results" }
 });
+const rulesRoutes = buildRouteMap({
+	routes: {
+		check: rulesCheckCommand,
+		write: rulesWriteCommand
+	},
+	docs: { brief: "Check and write the rule tags in md files" }
+});
 const routes = buildRouteMap({
 	routes: {
 		mcp: buildRouteMap({
@@ -1623,6 +1789,7 @@ const routes = buildRouteMap({
 		import: importCommand,
 		attach: attachCommand,
 		result: resultRoutes,
+		rules: rulesRoutes,
 		completion: completionCommand
 	},
 	docs: { brief: "The command-line interface for Levr" }
@@ -1795,7 +1962,7 @@ else if (argv.length === 0 && shouldRunOnboarding({
 	stdinIsTTY: process.stdin.isTTY,
 	stdoutIsTTY: process.stdout.isTTY
 })) {
-	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-CPcetnJm.js");
+	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-D-sHz691.js");
 	process.exitCode = await runOnboarding(await liveOnboardingDeps(process));
 } else {
 	let savedExitCode;

@@ -3154,6 +3154,7 @@ const ReviewLoopPushEventSchema = z.object({
 	github_repository_id: z.string().uuid(),
 	repo_full_name: z.string(),
 	ref: z.string(),
+	default_branch: z.string().min(1).nullable().optional(),
 	commits: z.array(ReviewLoopCommitSchema).min(1),
 	producer_id: z.string()
 });
@@ -4665,4 +4666,1193 @@ const AiUsageBatchSchema = z.object({
 });
 
 //#endregion
-export { JUDGE_GATE_KEYS, JUDGE_PRESETS, JUDGE_PRESET_IDS, PayloadError, buildJudgeSetupPrompt, isJudgePresetId, jsonEqual, missingFiles, namedFiles, parsePayload, redactCiLogTokens, validatePayload };
+//#region ../shared/dist/rules/rule-tag.js
+/**
+* Rule tags in md files (ENG-10232 D9.1). Pure string code: no node builtin,
+* so it is safe in the root `@levr/shared` barrel the browser client loads.
+*
+* A rule block is ONE markdown list item whose tag is a single inline comment
+* at the end of the item's last line:
+*
+*   - **Title** body text. See [#a](docs/dev/lessons-learned.md#a). <!-- levr:rule RULE-12 v3 9f2c1a7e4b10 -->
+*
+* There is no closing marker and no tag line at column 0, so Prettier keeps
+* the list whole. The tag's hash is the first 12 hex characters of the rule's
+* `content_hash` (`computeRuleContentHash(title, body)` over normalised
+* markdown). A tag may end with the word `suspended` (R3, C2): the suspension
+* state lives in the tag, and the block grammar is skipped for such a block.
+*/
+/** Length of the hash prefix a tag carries. */
+const RULE_TAG_HASH_LENGTH = 12;
+/** The marker word every rule tag starts with. */
+const RULE_TAG_MARKER = "levr:rule";
+/** The trailing word that marks a suspended block (R3, C2). */
+const RULE_TAG_SUSPENDED = "suspended";
+/** The prefix of a full content hash a tag compares (D9.1). */
+function shortRuleHash(hash) {
+	return typeof hash === "string" ? hash.slice(0, RULE_TAG_HASH_LENGTH).toLowerCase() : "";
+}
+/** `<!-- levr:rule RULE-n vN <hash12>[ suspended] -->`. */
+function formatRuleTag(tag) {
+	const suspended = tag.suspended ? ` ${RULE_TAG_SUSPENDED}` : "";
+	return `<!-- ${RULE_TAG_MARKER} ${tag.key.toUpperCase()} v${tag.version} ${shortRuleHash(tag.hash)}${suspended} -->`;
+}
+/** A fence line (opening or closing) of fenced code. */
+const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})/;
+/** Leading spaces of a line. */
+function indentOf(line) {
+	return (/^ */.exec(line)?.[0] ?? "").length;
+}
+function lastLine(text) {
+	const lines = text.split("\n");
+	return lines[lines.length - 1] ?? "";
+}
+/**
+* The item text (after the list marker, before the tag): `**title** body
+* evidence`. Every continuation line is indented by `indent` (the item's
+* content indentation), so a multi-paragraph body or fenced code stays inside
+* the list item; blank lines stay blank, which CommonMark reads as part of
+* the item while the next line is indented. A body that opens with a fence
+* starts on its own line, and evidence after a closing fence goes on the next
+* line, so the fence lines stay fence lines.
+*/
+function formatRuleItemText(rule, indent = "  ") {
+	const title = `**${rule.title.trim()}**`;
+	const body = rule.body.trim();
+	const evidence = (rule.evidence ?? "").trim();
+	let text = title;
+	if (body) text += FENCE_LINE.test(body.split("\n")[0] ?? "") ? `\n${body}` : ` ${body}`;
+	if (evidence) if (FENCE_LINE.test(lastLine(text))) text += `\n${evidence}`;
+	else text += /^[,.;]/.test(evidence) ? evidence : ` ${evidence}`;
+	return text.split("\n").map((line, i) => i === 0 || line.trim() === "" ? line : indent + line).join("\n");
+}
+/**
+* Whether the item text ends in a (nested) list: any continuation line of its
+* last paragraph starts with a list marker. CommonMark lets a list interrupt
+* a paragraph, so `Steps:\n- one\n- two` ends in a list although its last
+* paragraph does not start with a marker (round 3 F-008). The title line
+* (index 0) is never a nested marker.
+*/
+function endsInList(text) {
+	const lines = text.split("\n");
+	for (let i = lines.length - 1; i >= 1; i -= 1) {
+		const line = lines[i];
+		if (line.trim() === "") break;
+		if (LEADING_MARKER.test(line.trimStart())) return true;
+	}
+	return false;
+}
+/**
+* The item text with its tag as the last token of the item. On the same
+* line, except where trailing text would change what the last line is:
+*   - after a closing fence (trailing text breaks the fence), the tag goes
+*     alone on the next continuation line;
+*   - after a nested list (the tag would join its last bullet), the tag
+*     goes alone after a blank line, at the item's content column.
+*/
+function appendRuleTag(itemText, tag, indent = "  ") {
+	if (FENCE_LINE.test(lastLine(itemText).trimStart())) return `${itemText}\n${indent}${tag}`;
+	if (endsInList(itemText)) return `${itemText}\n\n${indent}${tag}`;
+	return `${itemText} ${tag}`;
+}
+/**
+* One tagged list item for `rule`: always a bullet, also in a section that
+* holds no list. For multi-paragraph, fenced and list-ending bodies,
+* `parseRuleBlock` of it (and `parseRuleTags` of a file that holds it)
+* returns the rule's `title` and `body`, so hashing them gives the rule's
+* `content_hash`.
+*
+* Two bodies cannot round-trip, whatever the formatting (round 3 F-034): a
+* body whose own text ends in an inert evidence link (`isEvidenceTarget`),
+* which the parser reads as the evidence suffix and never hashes, and a body
+* holding a `levr:rule` comment outside code, which reads as a tag. So a
+* writer must re-parse its output and compare the parsed block's hash with
+* the hash it put in the tag before it writes; `levr rules write` and the
+* promotion writer both re-parse.
+*/
+function formatRuleBlock(rule) {
+	const tag = formatRuleTag({
+		key: rule.key,
+		version: rule.version,
+		hash: rule.content_hash
+	});
+	return `- ${appendRuleTag(formatRuleItemText(rule, "  "), tag, "  ")}`;
+}
+/**
+* A relative link to a lessons-learned anchor: `docs/dev/lessons-learned.md#x`,
+* optionally behind `./` or `../` segments. A URL (any scheme or host) ending
+* in that path is not one (round 3 F-003).
+*/
+const LESSONS_TARGET = /^(?:\.{1,2}\/)*docs\/dev\/lessons-learned\.md#([A-Za-z0-9][\w-]*)$/;
+const ISSUE_IDENTIFIER = /^[A-Z][A-Z0-9]*-\d+$/;
+/**
+* The hosts a Levr issue URL may name, exactly (round 3 F-003): the app on
+* production, staging and tools, and the bare domains. A host that merely
+* contains `levr` (`notlevr.example`, `levr.evil.com`) is not one.
+*/
+const LEVR_ISSUE_HOSTS = [
+	"ai.levr.one",
+	"ai.levr.now",
+	"ai.levr.tools",
+	"levr.one",
+	"levr.now"
+];
+/**
+* The issue identifier a Levr issue URL names, or null. The URL must be
+* `https://<exact Levr host>/.../<IDENTIFIER>`: no userinfo, no port, no
+* query or fragment, and the last path segment an issue identifier.
+*/
+function levrIssueUrlIdentifier(target) {
+	if (!/^https:\/\/[^\s]+$/.test(target)) return null;
+	let url;
+	try {
+		url = new URL(target);
+	} catch {
+		return null;
+	}
+	if (url.protocol !== "https:" || url.username || url.password) return null;
+	if (url.port || url.search || url.hash) return null;
+	if (/^https:\/\/([^/?#]+)/.exec(target)?.[1] !== url.host || !LEVR_ISSUE_HOSTS.includes(url.host)) return null;
+	const last = url.pathname.replace(/\/$/, "").split("/").pop() ?? "";
+	return ISSUE_IDENTIFIER.test(last) ? last : null;
+}
+/** What an evidence target names: its anchor or identifier, or null. */
+function evidenceTargetName(target) {
+	const t = target.trim().replace(/^<|>$/g, "");
+	const lessons = LESSONS_TARGET.exec(t);
+	if (lessons) return `#${lessons[1]}`;
+	if (ISSUE_IDENTIFIER.test(t)) return t;
+	return levrIssueUrlIdentifier(t);
+}
+/**
+* An evidence link's label is never hashed, so it may only be inert: a
+* pointer that says nothing beyond its target (round 3 F-003). Accepted: `→
+* story` / `story`, the anchor (`#x`) or identifier the target names, the
+* target itself, or the lessons file's path. A link with any other label is
+* body text, so its wording is hashed like the rest of the body.
+*/
+function isInertEvidenceLabel(label, target) {
+	const l = label.trim().replace(/\s+/g, " ");
+	const name = evidenceTargetName(target);
+	if (name === null) return false;
+	const t = target.trim().replace(/^<|>$/g, "");
+	return /^(?:→ ?)?story$/.test(l) || l === name || l === t || name.startsWith("#") && l === "docs/dev/lessons-learned.md";
+}
+/** A markdown link ending exactly at the end of the text. */
+const TRAILING_LINK = /\[([^[\]]*)\]\(([^()\s]+)\)$/;
+/** A joiner between evidence links, or the lead-in before the first one. */
+const TRAILING_JOINER = /(?:,|\band|\bSee|\bsee|→)$/;
+/**
+* Split the evidence suffix off the text after the title: the maximal
+* trailing run of evidence links, each optionally preceded by `See` or `→`,
+* joined by `,` or `and`, with an optional final `.`. Returns the body and
+* the suffix exactly as written (the suffix empty when there is none).
+*/
+function splitEvidence(rest) {
+	let cut = rest.length;
+	let scan = rest.trimEnd();
+	if (scan.endsWith(".")) scan = scan.slice(0, -1).trimEnd();
+	let found = false;
+	for (;;) {
+		const link = TRAILING_LINK.exec(scan);
+		if (!link || !isInertEvidenceLabel(link[1], link[2])) break;
+		found = true;
+		scan = scan.slice(0, link.index).trimEnd();
+		cut = scan.length;
+		for (;;) {
+			const joiner = TRAILING_JOINER.exec(scan);
+			if (!joiner) break;
+			scan = scan.slice(0, joiner.index).trimEnd();
+			cut = scan.length;
+		}
+	}
+	if (!found) return {
+		body: rest.trim(),
+		evidence: ""
+	};
+	return {
+		body: rest.slice(0, cut).trim(),
+		evidence: rest.slice(cut).trim()
+	};
+}
+const TAG_FIELDS = /^RULE-(\d+) v(\d+) ([0-9a-f]{12})(?: (suspended))?$/;
+/** A list marker at the very start of an item's text. */
+const LEADING_MARKER = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/;
+/**
+* Validate the inside of a tag comment: `RULE-n vN <12 hex>` and an optional
+* `suspended`. Anything else (a bad key, version or hash, an unknown trailing
+* word) is malformed.
+*/
+function parseRuleTagFields(inner) {
+	const fields = TAG_FIELDS.exec(inner.trim().replace(/\s+/g, " "));
+	if (!fields) return { error: "expected <!-- levr:rule RULE-n vN <12 hex> [suspended] -->: bad key, version or hash, or an unknown trailing word" };
+	const version = Number(fields[2]);
+	if (!Number.isSafeInteger(version) || version < 1) return { error: `bad version v${fields[2]}` };
+	return {
+		key: `RULE-${fields[1]}`,
+		version,
+		hash: fields[3],
+		suspended: fields[4] === RULE_TAG_SUSPENDED
+	};
+}
+/** The smallest indentation of the non-blank lines after the first. */
+function inferIndent(text) {
+	let min = Infinity;
+	for (const line of text.split("\n").slice(1)) {
+		if (line.trim() === "") continue;
+		min = Math.min(min, indentOf(line));
+	}
+	return Number.isFinite(min) ? min : 0;
+}
+/** Remove up to `width` leading spaces from every line after the first. */
+function dedentContinuation(text, width) {
+	if (width <= 0) return text;
+	return text.split("\n").map((line, i) => {
+		if (i === 0) return line;
+		const spaces = indentOf(line);
+		return line.slice(Math.min(spaces, width));
+	}).join("\n");
+}
+/**
+* Read one list item (D9.1 block grammar). `item` is the item's text: after
+* its list marker (a leading marker is accepted and skipped, so
+* `parseRuleBlock(formatRuleBlock(rule))` works), through its tag.
+* `contentIndent` is the item's content indentation (the marker's width);
+* continuation lines lose exactly that much, and without it the width is the
+* leading marker's, or else the smallest continuation indentation.
+*
+*   1. The tag, when the item has one, must be the LAST token of the item:
+*      anything after it is malformed. Its fields are validated.
+*   2. A tag carrying the `suspended` marker skips the grammar: no bold title
+*      is required and no body or hash is read (R3, C2); only a trailing
+*      evidence suffix after the notice is kept (round 3 F-033).
+*   3. Otherwise: **title** = the content of the leading `**…**` (or
+*      `__…__`) span, required (an unmarked item without one is malformed);
+*      **body** = the rest, trimmed, minus the evidence suffix; **evidence**
+*      = the maximal trailing run of links to evidence targets
+*      (`isEvidenceTarget`) with an inert label, kept in the file but never
+*      hashed. A trailing link to anything else, or with any other label,
+*      stays in the body (R3, C13; round 3 F-003).
+*
+* So hashing the parsed title and body of `formatRuleBlock(rule)` gives
+* `computeRuleContentHash(rule.title, rule.body)`.
+*/
+function parseRuleBlock(item, contentIndent) {
+	const marker = LEADING_MARKER.exec(item);
+	let text = marker ? item.slice(marker[0].length) : item;
+	const width = contentIndent ?? (marker ? marker[0].length : inferIndent(text));
+	text = dedentContinuation(text, width);
+	let tag = null;
+	const match = findRuleTags(text)[0];
+	if (match) {
+		if (text.slice(match.index + match.length).trim() !== "") return {
+			ok: false,
+			reason: "the tag is not the last token of its list item"
+		};
+		const fields = parseRuleTagFields(match.inner);
+		if ("error" in fields) return {
+			ok: false,
+			reason: fields.error
+		};
+		tag = fields;
+		if (tag.suspended) {
+			const kept = splitEvidence(text.slice(0, match.index)).evidence;
+			return {
+				ok: true,
+				suspended: true,
+				title: null,
+				body: null,
+				evidence: kept === "" ? null : kept,
+				tag
+			};
+		}
+		text = text.slice(0, match.index);
+	}
+	text = text.trim();
+	const delimiter = text.startsWith("**") ? "**" : text.startsWith("__") ? "__" : null;
+	if (!delimiter) return {
+		ok: false,
+		reason: "a rule block needs a leading bold title"
+	};
+	const close = text.indexOf(delimiter, 2);
+	if (close <= 2) return {
+		ok: false,
+		reason: "the bold title is not closed"
+	};
+	const title = text.slice(2, close).trim();
+	if (!title) return {
+		ok: false,
+		reason: "the bold title is empty"
+	};
+	const { body, evidence } = splitEvidence(text.slice(close + 2));
+	return {
+		ok: true,
+		suspended: false,
+		title,
+		body,
+		evidence,
+		tag
+	};
+}
+const ITEM_START = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+|$)/;
+const HEADING = /^ {0,3}#{1,6}(\s|$)/;
+/** A closing fence for `fence` (same character, at least as long). */
+function closesFence(line, fence) {
+	return (/* @__PURE__ */ new RegExp(`^\\s*${fence[0] === "`" ? "`" : "~"}{${fence.length},}\\s*$`)).test(line);
+}
+/**
+* Every list item in `text`, outside top-level fenced code (CommonMark's
+* reading, as far as rule blocks need it). Items nest: a list marker
+* indented to an open item's content column starts a child item, and the
+* parent's range grows to cover it. An item runs from its marker line
+* through its continuation lines:
+*   - a non-blank line right after it (a lazy continuation), unless it is a
+*     heading, a fence at the margin or another list marker;
+*   - after blank lines, a line indented at least to its content column (a
+*     further paragraph of the same item);
+*   - fenced code indented to its content column, blank lines included,
+*     through its closing fence.
+* Trailing blank lines are never part of an item. Items are listed in the
+* order their markers appear.
+*/
+function scanListItems(text) {
+	return scanMarkdown(text).items;
+}
+/**
+* The list items of `text` and the offsets its fenced code covers, from ONE
+* scan (round 4 F-139): a fence inside an item ends where the item ends (a
+* less-indented line), as CommonMark reads it, so a fence left open in one
+* item never hides the tags of the items after it. Ranges are in file order.
+*/
+function scanMarkdown(text) {
+	const items = [];
+	const fenced = [];
+	const lines = text.split("\n");
+	let offset = 0;
+	let section = 0;
+	/** A top-level fence (outside any item), and the offset it opened at. */
+	let fence = null;
+	let fenceStart = 0;
+	/** Open items, outermost first. */
+	const stack = [];
+	/** A fence inside an item, the depth of the item that owns it, and its start. */
+	let itemFence = null;
+	let blankRun = false;
+	/** Extend the item at `depth` and every ancestor to this line. */
+	const extend = (depth, i, lineStart, line) => {
+		for (let d = 0; d <= depth; d += 1) {
+			const it = stack[d];
+			it.endLine = i + 1;
+			it.end = lineStart + line.length;
+		}
+	};
+	for (let i = 0; i < lines.length; i += 1) {
+		const raw = lines[i];
+		const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+		const lineStart = offset;
+		offset += raw.length + 1;
+		if (fence) {
+			if (closesFence(line, fence)) {
+				fenced.push([fenceStart, Math.min(offset, text.length)]);
+				fence = null;
+			}
+			continue;
+		}
+		const indent = indentOf(line);
+		if (itemFence) {
+			const owner = stack[itemFence.depth];
+			if (line.trim() === "") continue;
+			if (indent >= owner.contentIndent) {
+				if (closesFence(line, itemFence.fence)) {
+					fenced.push([itemFence.start, Math.min(offset, text.length)]);
+					itemFence = null;
+				}
+				extend(stack.indexOf(owner), i, lineStart, line);
+				continue;
+			}
+			fenced.push([itemFence.start, lineStart]);
+			itemFence = null;
+		}
+		if (line.trim() === "") {
+			if (stack.length > 0) blankRun = true;
+			continue;
+		}
+		const start = ITEM_START.exec(line);
+		let depth = stack.length - 1;
+		while (depth >= 0 && indent < stack[depth].contentIndent) depth -= 1;
+		if (start) {
+			stack.length = depth + 1;
+			const item = {
+				line: i + 1,
+				endLine: i + 1,
+				start: lineStart,
+				end: lineStart + line.length,
+				textStart: lineStart + start[0].length,
+				indent: start[1],
+				marker: start[2],
+				contentIndent: start[0].length,
+				section
+			};
+			if (depth >= 0) extend(depth, i, lineStart, line);
+			stack.push(item);
+			items.push(item);
+			blankRun = false;
+			continue;
+		}
+		if (depth >= 0) {
+			stack.length = depth + 1;
+			const fenceOpen$1 = FENCE_LINE.exec(line.trimStart());
+			if (fenceOpen$1) itemFence = {
+				fence: fenceOpen$1[1],
+				depth,
+				start: lineStart
+			};
+			extend(depth, i, lineStart, line);
+			blankRun = false;
+			continue;
+		}
+		if (stack.length > 0 && !blankRun && !HEADING.test(line) && !FENCE_LINE.test(line)) {
+			extend(stack.length - 1, i, lineStart, line);
+			continue;
+		}
+		stack.length = 0;
+		blankRun = false;
+		const fenceOpen = FENCE_LINE.exec(line);
+		if (fenceOpen) {
+			fence = fenceOpen[1];
+			fenceStart = lineStart;
+			continue;
+		}
+		if (HEADING.test(line)) section += 1;
+	}
+	if (fence !== null) fenced.push([fenceStart, text.length]);
+	else if (itemFence) fenced.push([itemFence.start, text.length]);
+	return {
+		items,
+		fenced
+	};
+}
+const TAG = /<!--\s*levr:rule\b([\s\S]*?)-->/g;
+/** The offset each line starts at, for `lineAt` (round 3 F-149). */
+function lineStarts(text) {
+	const starts = [0];
+	for (let i = 0; i < text.length; i += 1) if (text.charCodeAt(i) === 10) starts.push(i + 1);
+	return starts;
+}
+/** The 1-based line holding `offset`: a binary search over `starts`. */
+function lineAt(starts, offset) {
+	let lo = 0;
+	let hi = starts.length - 1;
+	while (lo < hi) {
+		const mid = lo + hi + 1 >> 1;
+		if (starts[mid] <= offset) lo = mid;
+		else hi = mid - 1;
+	}
+	return lo + 1;
+}
+/** Offsets covered by fenced code blocks (tags there are not tags). */
+function fencedRanges(text) {
+	const ranges = [];
+	const lines = text.split("\n");
+	let offset = 0;
+	let open = null;
+	for (const raw of lines) {
+		const start = offset;
+		offset += raw.length + 1;
+		if (open) {
+			if (closesFence(raw.replace(/\r$/, ""), open.fence)) {
+				ranges.push([open.start, offset]);
+				open = null;
+			}
+			continue;
+		}
+		const m = FENCE_LINE.exec(raw.trimStart());
+		if (m) open = {
+			fence: m[1],
+			start
+		};
+	}
+	if (open) ranges.push([open.start, text.length]);
+	return ranges;
+}
+/** A blank line, searched from a set `lastIndex`. */
+const BLANK_LINE = /\n[ \t]*\n/g;
+/**
+* Offsets covered by inline code spans (ENG-15236): a backtick run closed
+* by the next run of the same length within the paragraph. A tag quoted in
+* a code span, such as a doc showing the tag format, is text, not a tag.
+*/
+function codeSpanRanges(text, fenced) {
+	const ranges = [];
+	let f = 0;
+	let i = 0;
+	let paragraphEnd = -1;
+	while (i < text.length) {
+		while (f < fenced.length && fenced[f][1] <= i) f += 1;
+		const inFence = fenced[f];
+		if (inFence && i >= inFence[0]) {
+			i = inFence[1];
+			continue;
+		}
+		if (text[i] === "\\") {
+			i += 2;
+			continue;
+		}
+		if (text[i] !== "`") {
+			i += 1;
+			continue;
+		}
+		let run = 1;
+		while (text[i + run] === "`") run += 1;
+		if (i >= paragraphEnd) {
+			BLANK_LINE.lastIndex = i;
+			paragraphEnd = BLANK_LINE.exec(text)?.index ?? text.length;
+		}
+		let search = i + run;
+		let close = -1;
+		while (search < paragraphEnd) {
+			const at = text.indexOf("`".repeat(run), search);
+			if (at === -1 || at >= paragraphEnd) break;
+			let after = at + run;
+			if (text[after] !== "`" && text[at - 1] !== "`") {
+				close = at;
+				break;
+			}
+			while (text[after] === "`") after += 1;
+			search = after;
+		}
+		if (close === -1) {
+			i += run;
+			continue;
+		}
+		ranges.push([i, close + run]);
+		i = close + run;
+	}
+	return ranges;
+}
+/**
+* Every rule tag comment in `text` that is a tag, not quoted code. `fenced`
+* is the file scan's fenced code (round 4 F-139); without it (one item's
+* text) the fences are found here.
+*/
+function findRuleTags(text, fenced = fencedRanges(text)) {
+	const spans = codeSpanRanges(text, fenced);
+	const quoted = [...fenced, ...spans];
+	const found = [];
+	for (const match of text.matchAll(TAG)) {
+		const at = match.index;
+		if (quoted.some(([s, e]) => at >= s && at < e)) continue;
+		found.push({
+			index: at,
+			length: match[0].length,
+			inner: match[1]
+		});
+	}
+	return found;
+}
+/**
+* Find every rule tag in `text` (D9.1). A tag quoted in a code span or in
+* fenced code is not a tag, and neither is a `levr:rule` comment outside any
+* list item whose inside is not shaped like a tag. Each tag belongs to the
+* innermost list item that holds it, so a nested tagged bullet is its own block. A tag is malformed
+* when it is not inside a list item, or (through `parseRuleBlock`) when it is
+* not the last token of its item, its hash, version or trailing word is bad,
+* or, without the suspended marker, its item has no bold title; and when its
+* key is used twice in the file.
+*/
+function parseRuleTags(text) {
+	const { items, fenced } = scanMarkdown(text);
+	const starts = lineStarts(text);
+	const blocks$1 = [];
+	const malformed = [];
+	const seen = /* @__PURE__ */ new Map();
+	const byItem = /* @__PURE__ */ new Map();
+	for (const tag of findRuleTags(text, fenced)) {
+		const tagEnd = tag.index + tag.length;
+		let owner = null;
+		for (const it of items) {
+			if (it.textStart > tag.index) break;
+			if (tagEnd <= it.end) owner = it;
+		}
+		if (!owner) {
+			if ("error" in parseRuleTagFields(tag.inner)) continue;
+			malformed.push({
+				line: lineAt(starts, tag.index),
+				reason: "the tag is not inside a list item"
+			});
+			continue;
+		}
+		byItem.set(owner, [...byItem.get(owner) ?? [], tag]);
+	}
+	const tagged = [...byItem.keys()].sort((x, y) => x.start - y.start);
+	for (const item of items) {
+		const tags = byItem.get(item);
+		if (!tags) continue;
+		const first = tags[0];
+		const line = lineAt(starts, first.index);
+		if (tags.length > 1) {
+			malformed.push({
+				line,
+				reason: "the tag is not the last token of its list item"
+			});
+			continue;
+		}
+		const children = tagged.filter((c) => c !== item && c.start > item.start && c.end <= item.end);
+		let own = "";
+		let cursor = item.textStart;
+		const outermost = [];
+		for (const child of children) {
+			if (child.start < cursor) continue;
+			outermost.push(child);
+			own += text.slice(cursor, child.start).replace(/\n$/, "");
+			cursor = child.end;
+		}
+		own += text.slice(cursor, item.end);
+		const parsed = parseRuleBlock(own, item.contentIndent);
+		if (!parsed.ok) {
+			malformed.push({
+				line,
+				reason: parsed.reason
+			});
+			continue;
+		}
+		const tag = parsed.tag;
+		const firstFields = parseRuleTagFields(first.inner);
+		if (tag === null || "error" in firstFields || firstFields.key !== tag.key || firstFields.version !== tag.version || firstFields.hash !== tag.hash || firstFields.suspended !== tag.suspended) {
+			malformed.push({
+				line,
+				reason: "the tag reads as quoted code within its list item"
+			});
+			continue;
+		}
+		const { key, version, suspended } = tag;
+		const firstLine = seen.get(key);
+		if (firstLine !== void 0) {
+			malformed.push({
+				line,
+				reason: `${key} is tagged twice in this file (first at line ${firstLine})`
+			});
+			continue;
+		}
+		seen.set(key, line);
+		const tagStart = first.index;
+		const tagEnd = tagStart + first.length;
+		let textEnd = tagStart;
+		while (textEnd > item.textStart && /\s/.test(text[textEnd - 1])) textEnd -= 1;
+		const { title, body, evidence } = parsed;
+		const nestedBlocks = outermost.filter((c) => c.end <= tagStart).map((c) => ({
+			start: c.start,
+			end: c.end
+		}));
+		blocks$1.push({
+			key,
+			version,
+			tagHash: tag.hash,
+			suspended,
+			title,
+			body,
+			evidence,
+			item,
+			textStart: item.textStart,
+			textEnd,
+			nestedBlocks,
+			tagStart,
+			tagEnd
+		});
+	}
+	const taggedShapes = new Set(blocks$1.map((b) => `${b.item.section}\u0000${b.item.indent}`));
+	return {
+		blocks: blocks$1,
+		malformed,
+		untagged: items.filter((it) => !byItem.has(it) && taggedShapes.has(`${it.section}\u0000${it.indent}`)).map((it) => ({
+			line: it.line,
+			text: text.slice(it.textStart, it.end).split("\n")[0]?.trim() ?? ""
+		}))
+	};
+}
+
+//#endregion
+//#region ../shared/dist/rules/three-way.js
+/**
+* Compare one block against Levr (D9.2). `block` null means a placement
+* whose block was not found: `missing`. `conflict` never writes.
+*/
+function compareRuleBlock(block, levr) {
+	if (!block) return {
+		status: "missing",
+		action: "report"
+	};
+	switch (levr.status) {
+		case "retired":
+		case "rejected": return {
+			status: "orphaned",
+			action: "report"
+		};
+		case "suspended":
+			if (block.suspended) return {
+				status: "suspended",
+				action: "none"
+			};
+			if (block.fileHash !== null && shortRuleHash(block.fileHash) !== shortRuleHash(block.tagHash)) return {
+				status: "conflict",
+				action: "report"
+			};
+			return {
+				status: "suspended",
+				action: "rewrite"
+			};
+		case "active":
+		case "proposed": return compareText(block, levr);
+		default: {
+			const unhandled = levr.status;
+			throw new Error(`unknown rule status ${String(unhandled)}`);
+		}
+	}
+}
+/** The hash compare of an active or proposed rule's block. */
+function compareText(block, levr) {
+	const base = shortRuleHash(block.tagHash);
+	const current = shortRuleHash(levr.content_hash);
+	if (block.suspended) return {
+		status: "stale_version",
+		action: "rewrite"
+	};
+	const file = shortRuleHash(block.fileHash);
+	const known = levr.known ?? [];
+	const knownAs = (hash) => known.find((k) => shortRuleHash(k.hash) === hash);
+	const matches = known.filter((k) => shortRuleHash(k.hash) === base);
+	const tagKnown = matches.find((k) => k.state === "accepted" && k.version > block.tagVersion) ?? matches.find((k) => k.state !== "accepted" && k.base_version + 1 === block.tagVersion) ?? matches.find((k) => k.state !== "accepted") ?? matches.find((k) => k.state === "accepted");
+	if (tagKnown && tagKnown.state !== "accepted" && file === base) return tagKnown.state === "pending" ? {
+		status: "pending",
+		action: "none"
+	} : {
+		status: "rejected_version",
+		action: "rewrite"
+	};
+	if (tagKnown && tagKnown.state !== "accepted") {
+		if (file === current) return {
+			status: "stale_version",
+			action: "refresh_tag"
+		};
+		if (levr.version === tagKnown.base_version) return {
+			status: "edited",
+			action: levr.status === "active" ? "propose_version" : "report"
+		};
+		return {
+			status: "conflict",
+			action: "report"
+		};
+	}
+	if (tagKnown && tagKnown.state === "accepted" && tagKnown.version > block.tagVersion && file === base && base === current) return {
+		status: "in_sync",
+		action: "none"
+	};
+	const fileKnown = file === base ? void 0 : knownAs(file);
+	if (fileKnown && fileKnown.state === "accepted" && fileKnown.version > block.tagVersion) return file === current ? {
+		status: "stale_version",
+		action: "refresh_tag"
+	} : {
+		status: "stale_version",
+		action: "rewrite"
+	};
+	const fileChanged = file !== base;
+	const levrTextChanged = current !== base;
+	if (!fileChanged) {
+		if (levrTextChanged) return {
+			status: "stale_version",
+			action: "rewrite"
+		};
+		return levr.version === block.tagVersion ? {
+			status: "in_sync",
+			action: "none"
+		} : {
+			status: "stale_version",
+			action: "refresh_tag"
+		};
+	}
+	if (file === current) return {
+		status: "stale_version",
+		action: "refresh_tag"
+	};
+	if (!levrTextChanged) return {
+		status: "edited",
+		action: levr.status === "active" ? "propose_version" : "report"
+	};
+	return {
+		status: "conflict",
+		action: "report"
+	};
+}
+
+//#endregion
+//#region ../shared/dist/rules/rule-markdown.js
+/**
+* The markdown normaliser behind the rule content hash (ENG-10232 D8.4, moved
+* here by D9, DEC-5110). Pure string code with no node builtin, so the root
+* `@levr/shared` barrel (which the browser client loads) and the published
+* CLI can hash a rule exactly as Levr does. `text/rule-content-hash.ts`
+* imports it from here: there is one normaliser, never two. No Prettier
+* dependency, so the CLI bundle does not grow.
+*
+* A rule's text lives both in Levr (`rule.content_hash`) and in md files
+* (the `<!-- levr:rule RULE-n vN <hash> -->` tag). Prettier's markdown printer
+* (`yarn format`, lint-staged) rewrites list markers, emphasis markers,
+* escapes and line wrapping, so the hash is taken over NORMALISED markdown: a
+* formatting-only difference never reads as an edit, never blocks and never
+* files a pending version.
+*
+* Literal text is preserved (R2, C4):
+*   - fenced code blocks (``` or ~~~) are copied verbatim, inner whitespace
+*     included;
+*   - inline code spans are copied verbatim;
+*   - a backslash escape resolves to its literal character, which is never
+*     then read as markup (`\_` and an intraword `_` hash the same);
+*   - emphasis markers are stripped only as paired delimiters, and `_` never
+*     intraword, so `user_id` and `userid` hash differently.
+*/
+const CODE_OPEN = "";
+const CODE_CLOSE = "";
+const LITERAL_OPEN = "";
+const LITERAL_CLOSE = "";
+const PLACEHOLDER_CHARS = /[\uE000-\uE003]/g;
+const CODE_PLACEHOLDER = /\uE000(\d+)\uE001/g;
+const LITERAL_PLACEHOLDER = /\uE002(\d+)\uE003/g;
+/** ASCII punctuation: the characters CommonMark lets a backslash escape. */
+const ESCAPABLE = /[!-/:-@[-`{-~]/;
+const FENCE_OPEN = /^\s*(`{3,}|~{3,})/;
+const LIST_MARKER = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/gm;
+/** A word character: `_` is never an emphasis delimiter beside one. */
+const WORD_CHAR = /[A-Za-z0-9_]/;
+const SPACE = /\s/;
+/**
+* Strip paired emphasis delimiters in ONE left-to-right pass (ENG-14168: the
+* regex passes this replaces were quadratic on unclosed runs). A run of `*`
+* or `_` can open when the next character is not a space and close when the
+* previous one is not; `_` additionally never opens after, or closes before, a
+* word character, so `user_id` keeps its underscore. A closer matches the
+* nearest open run of the same character, two delimiters at a time when both
+* have two (strong), else one, so `***x***` and `**_x_**` strip fully and an
+* unmatched delimiter stays as text. Each delimiter is pushed once and
+* consumed or popped once: linear in the length of the text.
+*/
+function stripEmphasis(text) {
+	const runs = [];
+	const open = {
+		"*": [],
+		_: []
+	};
+	let literal = "";
+	let i = 0;
+	while (i < text.length) {
+		const char = text[i];
+		if (char !== "*" && char !== "_") {
+			literal += char;
+			i += 1;
+			continue;
+		}
+		let end = i;
+		while (text[end] === char) end += 1;
+		if (literal) runs.push({
+			text: literal,
+			delimiter: false,
+			count: 0
+		});
+		literal = "";
+		const before = i > 0 ? text[i - 1] : " ";
+		const after = end < text.length ? text[end] : " ";
+		let canOpen = !SPACE.test(after);
+		let canClose = !SPACE.test(before);
+		if (char === "_") {
+			canOpen = canOpen && !WORD_CHAR.test(before);
+			canClose = canClose && !WORD_CHAR.test(after);
+		}
+		const run = {
+			text: char,
+			delimiter: true,
+			count: end - i
+		};
+		const index = runs.push(run) - 1;
+		const stack = open[char];
+		if (canClose) while (run.count > 0 && stack.length > 0) {
+			const opener = runs[stack[stack.length - 1]];
+			const use = opener.count >= 2 && run.count >= 2 ? 2 : 1;
+			opener.count -= use;
+			run.count -= use;
+			if (opener.count === 0) stack.pop();
+		}
+		if (canOpen && run.count > 0) stack.push(index);
+		i = end;
+	}
+	if (literal) runs.push({
+		text: literal,
+		delimiter: false,
+		count: 0
+	});
+	return runs.map((r) => r.delimiter ? r.text.repeat(r.count) : r.text).join("");
+}
+/**
+* Lift fenced code blocks out of `text`, verbatim, leaving a placeholder on a
+* line of its own. An unclosed fence runs to the end of the text, as
+* CommonMark reads it.
+*/
+function liftFences(text, code) {
+	const lines = text.split("\n");
+	const out = [];
+	let i = 0;
+	while (i < lines.length) {
+		const line = lines[i];
+		const open = FENCE_OPEN.exec(line);
+		if (!open) {
+			out.push(line);
+			i += 1;
+			continue;
+		}
+		const fence = open[1];
+		const close = /* @__PURE__ */ new RegExp(`^\\s*${fence[0] === "`" ? "`" : "~"}{${fence.length},}\\s*$`);
+		const block = [line];
+		i += 1;
+		while (i < lines.length) {
+			const next = lines[i];
+			block.push(next);
+			i += 1;
+			if (close.test(next)) break;
+		}
+		code.push(block.join("\n"));
+		out.push(`${CODE_OPEN}${code.length - 1}${CODE_CLOSE}`);
+	}
+	return out.join("\n");
+}
+/**
+* Lift inline code spans (verbatim) and backslash escapes (as their literal
+* character) out of prose. An escaped backtick never opens a span, and a
+* backtick run with no matching closer stays literal text.
+*/
+function liftSpansAndEscapes(text, code, literals) {
+	let out = "";
+	let i = 0;
+	const unclosed = /* @__PURE__ */ new Set();
+	while (i < text.length) {
+		const char = text[i];
+		if (char === "\\" && i + 1 < text.length && ESCAPABLE.test(text[i + 1])) {
+			literals.push(text[i + 1]);
+			out += `${LITERAL_OPEN}${literals.length - 1}${LITERAL_CLOSE}`;
+			i += 2;
+			continue;
+		}
+		if (char === "`") {
+			let run = 1;
+			while (text[i + run] === "`") run += 1;
+			const ticks = "`".repeat(run);
+			let search = i + run;
+			let end = -1;
+			while (!unclosed.has(run) && search < text.length) {
+				const at = text.indexOf(ticks, search);
+				if (at === -1) break;
+				let after = at + run;
+				if (text[after] !== "`") {
+					end = at;
+					break;
+				}
+				while (text[after] === "`") after += 1;
+				search = after;
+			}
+			if (end === -1) {
+				unclosed.add(run);
+				literals.push(ticks);
+				out += `${LITERAL_OPEN}${literals.length - 1}${LITERAL_CLOSE}`;
+				i += run;
+				continue;
+			}
+			code.push(text.slice(i, end + run));
+			out += `${CODE_OPEN}${code.length - 1}${CODE_CLOSE}`;
+			i = end + run;
+			continue;
+		}
+		out += char;
+		i += 1;
+	}
+	return out;
+}
+/**
+* Markdown as the rule hash reads it: list markers, paired emphasis markers
+* and backslash escapes removed, line wrapping and whitespace runs collapsed
+* to single spaces, with code spans and fenced blocks kept byte for byte.
+*/
+function normaliseRuleMarkdown(markdown) {
+	const code = [];
+	const literals = [];
+	let text = markdown.replace(/\r\n?/g, "\n").replace(PLACEHOLDER_CHARS, "");
+	text = liftFences(text, code);
+	text = liftSpansAndEscapes(text, code, literals);
+	text = text.replace(LIST_MARKER, "");
+	text = stripEmphasis(text);
+	text = text.replace(LITERAL_PLACEHOLDER, (_m, n) => literals[Number(n)] ?? "");
+	text = text.replace(/\s+/g, " ").trim();
+	return text.replace(CODE_PLACEHOLDER, (_m, n) => code[Number(n)] ?? "");
+}
+
+//#endregion
+//#region ../shared/dist/rules/sha256.js
+/**
+* SHA-256 in pure JavaScript (FIPS 180-4), synchronous, with no node builtin
+* and no Web Crypto (which is async). It lets the browser-safe root barrel
+* and the published CLI compute `computeRuleContentHash` exactly as the
+* server's node-crypto version does (ENG-10232 D9, DEC-5110). Input is a
+* string, hashed as its UTF-8 bytes; output is lower-case hex.
+*/
+const K = new Uint32Array([
+	1116352408,
+	1899447441,
+	3049323471,
+	3921009573,
+	961987163,
+	1508970993,
+	2453635748,
+	2870763221,
+	3624381080,
+	310598401,
+	607225278,
+	1426881987,
+	1925078388,
+	2162078206,
+	2614888103,
+	3248222580,
+	3835390401,
+	4022224774,
+	264347078,
+	604807628,
+	770255983,
+	1249150122,
+	1555081692,
+	1996064986,
+	2554220882,
+	2821834349,
+	2952996808,
+	3210313671,
+	3336571891,
+	3584528711,
+	113926993,
+	338241895,
+	666307205,
+	773529912,
+	1294757372,
+	1396182291,
+	1695183700,
+	1986661051,
+	2177026350,
+	2456956037,
+	2730485921,
+	2820302411,
+	3259730800,
+	3345764771,
+	3516065817,
+	3600352804,
+	4094571909,
+	275423344,
+	430227734,
+	506948616,
+	659060556,
+	883997877,
+	958139571,
+	1322822218,
+	1537002063,
+	1747873779,
+	1955562222,
+	2024104815,
+	2227730452,
+	2361852424,
+	2428436474,
+	2756734187,
+	3204031479,
+	3329325298
+]);
+const INITIAL = [
+	1779033703,
+	3144134277,
+	1013904242,
+	2773480762,
+	1359893119,
+	2600822924,
+	528734635,
+	1541459225
+];
+function rotr(x, n) {
+	return x >>> n | x << 32 - n;
+}
+/** SHA-256 of `text`'s UTF-8 bytes, as 64 lower-case hex characters. */
+function sha256Hex(text) {
+	const bytes = new TextEncoder().encode(text);
+	const bitLength = bytes.length * 8;
+	const total = Math.ceil((bytes.length + 9) / 64) * 64;
+	const data = new Uint8Array(total);
+	data.set(bytes);
+	data[bytes.length] = 128;
+	const view = new DataView(data.buffer);
+	view.setUint32(total - 8, Math.floor(bitLength / 4294967296));
+	view.setUint32(total - 4, bitLength >>> 0);
+	const h = INITIAL.slice();
+	const w = new Uint32Array(64);
+	for (let offset = 0; offset < total; offset += 64) {
+		for (let t = 0; t < 16; t += 1) w[t] = view.getUint32(offset + t * 4);
+		for (let t = 16; t < 64; t += 1) {
+			const w15 = w[t - 15];
+			const w2 = w[t - 2];
+			const s0 = rotr(w15, 7) ^ rotr(w15, 18) ^ w15 >>> 3;
+			const s1 = rotr(w2, 17) ^ rotr(w2, 19) ^ w2 >>> 10;
+			w[t] = w[t - 16] + s0 + w[t - 7] + s1 >>> 0;
+		}
+		let [a, b, c, d, e, f, g, hh] = h;
+		for (let t = 0; t < 64; t += 1) {
+			const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+			const ch = e & f ^ ~e & g;
+			const temp1 = hh + S1 + ch + K[t] + w[t] >>> 0;
+			const temp2 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + (a & b ^ a & c ^ b & c) >>> 0;
+			hh = g;
+			g = f;
+			f = e;
+			e = d + temp1 >>> 0;
+			d = c;
+			c = b;
+			b = a;
+			a = temp1 + temp2 >>> 0;
+		}
+		h[0] = h[0] + a >>> 0;
+		h[1] = h[1] + b >>> 0;
+		h[2] = h[2] + c >>> 0;
+		h[3] = h[3] + d >>> 0;
+		h[4] = h[4] + e >>> 0;
+		h[5] = h[5] + f >>> 0;
+		h[6] = h[6] + g >>> 0;
+		h[7] = h[7] + hh >>> 0;
+	}
+	return h.map((x) => x.toString(16).padStart(8, "0")).join("");
+}
+
+//#endregion
+//#region ../shared/dist/rules/rule-hash.js
+/**
+* The rule content hash (ENG-10232 D8.4), crypto-free (D9, DEC-5110): the
+* SHA-256 (hex) of a rule's normalised title and body, byte-identical to
+* `computeRuleContentHash` in `@levr/shared/text` (node crypto), which the
+* server stores as `rule.content_hash`. A rule tag carries its first 12
+* characters. Non-string inputs read as empty, so a malformed value never
+* throws.
+*/
+function computeRuleContentHash(title, body) {
+	return sha256Hex(`${normaliseRuleMarkdown(typeof title === "string" ? title : "")}\n\n${normaliseRuleMarkdown(typeof body === "string" ? body : "")}`);
+}
+
+//#endregion
+//#region ../shared/dist/rules/placement-path.js
+/**
+* A path from the repository root or from ~/, of plain characters: a stored
+* path is later pasted into a command a person runs.
+*/
+const SAFE_PLACEMENT_PATH = /^(~\/)?[A-Za-z0-9._/-]+$/;
+/** A plain path, with no `..` segment. */
+function isSafePlacementPath(path) {
+	return SAFE_PLACEMENT_PATH.test(path) && !path.split("/").includes("..");
+}
+
+//#endregion
+export { JUDGE_GATE_KEYS, JUDGE_PRESETS, JUDGE_PRESET_IDS, PayloadError, appendRuleTag, buildJudgeSetupPrompt, compareRuleBlock, computeRuleContentHash, formatRuleBlock, formatRuleItemText, formatRuleTag, isJudgePresetId, isSafePlacementPath, jsonEqual, missingFiles, namedFiles, parsePayload, parseRuleTags, redactCiLogTokens, scanListItems, shortRuleHash, validatePayload };

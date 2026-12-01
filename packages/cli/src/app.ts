@@ -22,6 +22,8 @@ import { gatesStatusCommand } from './commands/gates/status.js';
 import { gatesWaitCommand } from './commands/gates/wait.js';
 import { attachCommand } from './commands/attach.js';
 import { resultAppendCommand } from './commands/result/append.js';
+import { rulesCheckCommand } from './commands/rules/check.js';
+import { rulesWriteCommand } from './commands/rules/write.js';
 import { version } from '../package.json' with { type: 'json' };
 
 const authRoutes = buildRouteMap({
@@ -91,6 +93,17 @@ const resultRoutes = buildRouteMap({
   },
 });
 
+// internal D9: rule tags in md files, checked against and written from Levr.
+const rulesRoutes = buildRouteMap({
+  routes: {
+    check: rulesCheckCommand,
+    write: rulesWriteCommand,
+  },
+  docs: {
+    brief: 'Check and write the rule tags in md files',
+  },
+});
+
 const mcpRoutes = buildRouteMap({
   routes: {
     add: mcpAddCommand,
@@ -110,6 +123,7 @@ const routes = buildRouteMap({
     import: importCommand,
     attach: attachCommand,
     result: resultRoutes,
+    rules: rulesRoutes,
     // Visible on purpose (internal). This replaced hidden `install`/`uninstall`
     // commands that rewrote the user's ~/.bashrc — a shape with almost no
     // precedent (19 of 25 surveyed CLIs print to stdout instead) and one that
