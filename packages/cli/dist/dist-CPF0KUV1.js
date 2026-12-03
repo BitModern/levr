@@ -330,6 +330,10 @@ const ORDERING_FIXTURES = [
 ];
 
 //#endregion
+//#region ../shared/dist/feedback/feedback-ask-decision.js
+const MS_PER_DAY = 1440 * 60 * 1e3;
+
+//#endregion
 //#region ../shared/dist/runs/automation-retention.js
 /** The newest runs of every source are always kept. Not configurable. */
 const AUTOMATION_RETENTION_FLOOR = 10;
