@@ -21,7 +21,8 @@ commit needed). A file merely behind an accepted version reads stale_version,
 never conflict. --publish runs only on the repository's
 default branch (refused elsewhere with PUBLISH_DEFAULT_BRANCH_ONLY, before any
 API call): it records the placements in Levr and files a pending version for
-each edited block of an active rule.
+each edited block of an active rule. Outside GitHub Actions it also needs HEAD
+to be on origin's default branch already, and it ignores GITHUB_REF.
 
 Exit code: 0 when every block is in sync, 1 otherwise; with --report, 0 except
 on a malformed tag. 2 for a usage, connection or API error.

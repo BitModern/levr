@@ -292,6 +292,25 @@ export async function executeCheck(
       );
       return done(2);
     }
+    // Outside GitHub Actions, HEAD must already be on the remote default
+    // branch: an unpushed commit would be recorded as newer than the commits
+    // CI later publishes (round 3 F-202).
+    if (deps.env['GITHUB_ACTIONS'] !== 'true') {
+      const branch = publishTargetRef.replace(/^refs\/heads\//, '');
+      const tip = deps.git.remoteBranchCommit(branch);
+      if (!tip) {
+        stderr.push(
+          `cannot read origin/${branch}; --publish outside CI records only a commit the remote has`,
+        );
+        return done(2);
+      }
+      if (tip !== head && deps.git.isAncestor(head, tip) !== true) {
+        stderr.push(
+          `HEAD ${head.slice(0, 12)} is not on origin/${branch}; push it first, or run without --publish`,
+        );
+        return done(2);
+      }
+    }
     publishAt = { ref: publishTargetRef, head };
   }
 

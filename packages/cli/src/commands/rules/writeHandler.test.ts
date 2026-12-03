@@ -83,6 +83,7 @@ function setup(opts: {
     headCommit: () => 'c'.repeat(40),
     currentRef: () => 'refs/heads/main',
     defaultBranch: () => 'main',
+    remoteBranchCommit: () => null,
     isAncestor: () => null,
     lastChange: () => null,
     repoFullName: () => 'owner/repo',
@@ -632,6 +633,32 @@ describe('levr rules write (internal D9.4)', () => {
     );
     expect(refused.exitCode).toBe(1);
     expect(refused.stderr).toContain('no heading');
+  });
+
+  it('the section scan is the one levr rules import uses (internal)', async () => {
+    // A "```ts" line inside a fence is code, never the fence's close, and a
+    // leading "## " in --section is ignored: import resolves the same way.
+    const file = [
+      '```md',
+      '```ts',
+      '## Lessons',
+      '```',
+      '',
+      '## Lessons',
+      '',
+      '- one',
+      '',
+    ].join('\n');
+    const s = setup({ file, remote: rule('Body.') });
+    const out = await executeWrite(
+      'RULE-1',
+      flags({ section: '## Lessons' }),
+      s.deps,
+    );
+    expect(out.exitCode).toBe(0);
+    expect(s.read()).toBe(
+      file.replace('- one\n', `- one\n- **Title** Body. ${tag('Body.', 2)}\n`),
+    );
   });
 });
 

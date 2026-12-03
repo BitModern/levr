@@ -62,6 +62,8 @@ interface Setup {
   /** Pairs "ancestor>descendant" that are true; a sha in `unknown` is absent. */
   ancestors?: string[];
   unknown?: string[];
+  /** origin/<default>'s commit; defaults to HEAD (the commit is pushed). */
+  remoteTip?: string | null;
   unknownKeysFromServer?: string[];
   /** Tracked md files that differ from HEAD; null when git status failed. */
   changed?: string[] | null;
@@ -111,6 +113,12 @@ function setup(s: Setup = {}) {
     headCommit: () => (s.head === undefined ? C_NEW : s.head),
     currentRef: () => (s.ref === undefined ? 'refs/heads/main' : s.ref),
     defaultBranch: () => 'main',
+    remoteBranchCommit: () =>
+      s.remoteTip === undefined
+        ? s.head === undefined
+          ? C_NEW
+          : s.head
+        : s.remoteTip,
     isAncestor: (a, b) =>
       (s.unknown ?? []).includes(a) || (s.unknown ?? []).includes(b)
         ? null
@@ -253,11 +261,62 @@ describe('levr rules check (internal D9.3)', () => {
     expect(bad.connect).not.toHaveBeenCalled();
   });
 
+  describe('a local --publish (round 3 F-202, internal)', () => {
+    it('ignores a leftover GITHUB_REF outside GitHub Actions', async () => {
+      const { deps, connect } = setup({
+        files: { 'a.md': `${tagged(1, 'Same.')}\n` },
+        rules: [rule(1, 'Same.')],
+        ref: 'refs/heads/feature-x',
+        env: { GITHUB_REF: 'refs/heads/main' },
+      });
+      const out = await executeCheck(flags({ publish: true }), undefined, deps);
+      expect(out.exitCode).not.toBe(0);
+      expect(out.stderr).toContain('PUBLISH_DEFAULT_BRANCH_ONLY');
+      expect(connect).not.toHaveBeenCalled();
+    });
+
+    it('refuses a HEAD the remote default branch does not have', async () => {
+      const { deps, connect } = setup({
+        files: { 'a.md': `${tagged(1, 'Same.')}\n` },
+        rules: [rule(1, 'Same.')],
+        remoteTip: C_OLD,
+      });
+      const out = await executeCheck(flags({ publish: true }), undefined, deps);
+      expect(out.exitCode).toBe(2);
+      expect(out.stderr).toContain('is not on origin/main');
+      expect(connect).not.toHaveBeenCalled();
+    });
+
+    it('refuses when origin/<default> cannot be read', async () => {
+      const { deps, connect } = setup({
+        files: { 'a.md': `${tagged(1, 'Same.')}\n` },
+        rules: [rule(1, 'Same.')],
+        remoteTip: null,
+      });
+      const out = await executeCheck(flags({ publish: true }), undefined, deps);
+      expect(out.exitCode).toBe(2);
+      expect(out.stderr).toContain('cannot read origin/main');
+      expect(connect).not.toHaveBeenCalled();
+    });
+
+    it('publishes a HEAD that is already on the remote default branch', async () => {
+      const { deps, connect } = setup({
+        files: { 'a.md': `${tagged(1, 'Same.')}\n` },
+        rules: [rule(1, 'Same.')],
+        remoteTip: C_OLD,
+        ancestors: [`${C_NEW}>${C_OLD}`],
+      });
+      const out = await executeCheck(flags({ publish: true }), undefined, deps);
+      expect(out.exitCode).toBe(0);
+      expect(connect).toHaveBeenCalled();
+    });
+  });
+
   it('publish is refused off the default branch', async () => {
     const { deps, connect, api } = setup({
       files: { 'a.md': `${tagged(1, 'Same.')}\n` },
       rules: [rule(1, 'Same.')],
-      env: { GITHUB_REF: 'refs/pull/7/merge' },
+      env: { GITHUB_REF: 'refs/pull/7/merge', GITHUB_ACTIONS: 'true' },
     });
     const out = await executeCheck(flags({ publish: true }), undefined, deps);
     expect(out.exitCode).not.toBe(0);

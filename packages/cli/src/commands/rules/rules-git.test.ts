@@ -194,6 +194,7 @@ describe('the --publish default-branch guard (D9.3, round 3 F-045)', () => {
     ({
       currentRef: () => ref,
       defaultBranch: () => def,
+      remoteBranchCommit: () => null,
     }) as unknown as RulesGit;
 
   it('reads GITHUB_REF and the event payload default branch before git', () => {
@@ -206,10 +207,22 @@ describe('the --publish default-branch guard (D9.3, round 3 F-045)', () => {
       );
       expect(
         resolvePublishRef(
-          { GITHUB_REF: 'refs/heads/trunk', GITHUB_EVENT_PATH: event },
+          {
+            GITHUB_ACTIONS: 'true',
+            GITHUB_REF: 'refs/heads/trunk',
+            GITHUB_EVENT_PATH: event,
+          },
           fakeGit('refs/heads/local', 'main'),
         ),
       ).toEqual({ ref: 'refs/heads/trunk', defaultBranch: 'trunk' });
+      // Outside GitHub Actions the same variables are a leftover export,
+      // never the ref (round 3 F-202).
+      expect(
+        resolvePublishRef(
+          { GITHUB_REF: 'refs/heads/trunk', GITHUB_EVENT_PATH: event },
+          fakeGit('refs/heads/local', 'main'),
+        ),
+      ).toEqual({ ref: 'refs/heads/local', defaultBranch: 'main' });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

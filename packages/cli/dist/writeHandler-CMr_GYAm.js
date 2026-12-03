@@ -6,7 +6,8 @@ import "./resolve-token-D4CKzJuG.js";
 import "./workspace-store-CeM87FiE.js";
 import "./resolve-workspace-9QEmf5nY.js";
 import "./connect-CL8WooSZ.js";
-import "./dist-COhZIcSv.js";
-import { executeWrite, headingHint, rulesWriteHandler, suspensionNotice, writeFileAtomic } from "./writeHandler-rX-e1DAl.js";
+import "./dist-BXRQSHPi.js";
+import "./section-range-BfbPcvHo.js";
+import { executeWrite, headingHint, rulesWriteHandler, suspensionNotice, writeFileAtomic } from "./writeHandler-z0MBBCyx.js";
 
 export { rulesWriteHandler };

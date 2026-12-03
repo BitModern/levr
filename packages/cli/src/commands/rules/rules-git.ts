@@ -31,6 +31,12 @@ export interface RulesGit {
   /** The remote's default branch name (origin/HEAD), e.g. main. */
   defaultBranch(): string | null;
   /**
+   * The commit `refs/remotes/origin/<branch>` points at, or null when that
+   * ref is missing or the name is not a plain branch name. A local
+   * `--publish` refuses a HEAD the remote does not have (round 3 F-202).
+   */
+  remoteBranchCommit(branch: string): string | null;
+  /**
    * Whether `ancestor` is an ancestor of `descendant`
    * (`git merge-base --is-ancestor`). Null when either commit is not in this
    * checkout (history rewritten, shallow clone): the caller never blocks on it.
@@ -143,6 +149,21 @@ export function createRulesGit(cwd: string): RulesGit {
       ])?.trim();
       return ref ? ref.replace(/^refs\/remotes\/origin\//, '') : null;
     },
+    remoteBranchCommit(branch) {
+      // Only a plain branch name reaches git, never an option or a
+      // revision expression.
+      if (!/^[A-Za-z0-9._/-]+$/.test(branch) || branch.startsWith('-')) {
+        return null;
+      }
+      return (
+        git(cwd, [
+          'rev-parse',
+          '--verify',
+          '--quiet',
+          `refs/remotes/origin/${branch}^{commit}`,
+        ])?.trim() || null
+      );
+    },
     isAncestor(ancestor, descendant) {
       // Both shas come from outside (a stored placement's commit is a
       // server value): only a hex object name reaches git, never an option
@@ -221,8 +242,12 @@ export function resolvePublishRef(
   env: NodeJS.ProcessEnv,
   rulesGit: RulesGit,
 ): PublishRef {
+  // GITHUB_REF and the event payload are trusted only inside GitHub Actions:
+  // a leftover export in a developer's shell never names the ref (round 3
+  // F-202).
+  const inActions = env['GITHUB_ACTIONS'] === 'true';
   let defaultBranch: string | null = null;
-  if (env['GITHUB_EVENT_PATH']) {
+  if (inActions && env['GITHUB_EVENT_PATH']) {
     try {
       const event = JSON.parse(
         readFileSync(env['GITHUB_EVENT_PATH'], 'utf-8'),
@@ -236,7 +261,7 @@ export function resolvePublishRef(
     }
   }
   return {
-    ref: env['GITHUB_REF'] || rulesGit.currentRef(),
+    ref: (inActions && env['GITHUB_REF']) || rulesGit.currentRef(),
     defaultBranch: defaultBranch ?? rulesGit.defaultBranch(),
   };
 }

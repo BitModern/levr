@@ -4,7 +4,7 @@ import { COMPLETION_SHELLS } from "./completionHandler-CQMdpN_f.js";
 import { COVERAGE_DEFAULT_EXCLUDES } from "./coverage-defaults-SDxhaaeS.js";
 import "./gate-op-CwdeSCdh.js";
 import { gatesInspectCommand } from "./inspect-BWJwwaaR.js";
-import { gatesWaitCommand } from "./wait-R1l9YCgk.js";
+import { gatesWaitCommand } from "./wait-b1RbkGh7.js";
 import { buildApplication, buildCommand, buildRouteMap, proposeCompletions, run, text_en } from "@stricli/core";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
@@ -605,7 +605,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { listHandler } = await import("./listHandler-DHqiXYFD.js");
+		const { listHandler } = await import("./listHandler-DUzYTldg.js");
 		return listHandler;
 	}
 });
@@ -643,7 +643,7 @@ Examples:
 		flags: {}
 	},
 	loader: async () => {
-		const { selectHandler } = await import("./selectHandler-BTWYlExm.js");
+		const { selectHandler } = await import("./selectHandler-7Dw2viy_.js");
 		return selectHandler;
 	}
 });
@@ -660,7 +660,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { currentHandler } = await import("./currentHandler-CXPXzySM.js");
+		const { currentHandler } = await import("./currentHandler-CzAWaeB-.js");
 		return currentHandler;
 	}
 });
@@ -709,7 +709,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesBindingsExportHandler } = await import("./bindingsHandler-B9wm-Ygp.js");
+		const { gatesBindingsExportHandler } = await import("./bindingsHandler-CDhxDp8A.js");
 		return gatesBindingsExportHandler;
 	}
 });
@@ -796,7 +796,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { gatesBindingsImportHandler } = await import("./bindingsHandler-B9wm-Ygp.js");
+		const { gatesBindingsImportHandler } = await import("./bindingsHandler-CDhxDp8A.js");
 		return gatesBindingsImportHandler;
 	}
 });
@@ -814,8 +814,8 @@ async function gatesCiRunHandler(flags, opJson) {
 		this.process.exitCode = 1;
 		return;
 	}
-	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-DtrUbAb4.js");
-	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-BgfBAysh.js");
+	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-C54tIIYt.js");
+	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-5J1mJGG4.js");
 	let op;
 	try {
 		op = parseCiOp(raw);
@@ -835,7 +835,7 @@ async function gatesCiRunHandler(flags, opJson) {
 			background: true
 		});
 		out(describeOutcome(outcome));
-		const { outcomeFails } = await import("./wait-BgCwtTB-.js");
+		const { outcomeFails } = await import("./wait-CjwKMB97.js");
 		this.process.exitCode = outcomeFails(outcome) ? 1 : 0;
 	} catch (error) {
 		if (!(error instanceof CiWorkflowError)) throw error;
@@ -1210,7 +1210,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesRunHandler } = await import("./runHandler-DtrUbAb4.js");
+		const { gatesRunHandler } = await import("./runHandler-C54tIIYt.js");
 		return gatesRunHandler;
 	}
 });
@@ -1291,7 +1291,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesSetupHandler } = await import("./setupHandler-kEjhmJ0w.js");
+		const { gatesSetupHandler } = await import("./setupHandler-0NPiteGN.js");
 		return gatesSetupHandler;
 	}
 });
@@ -1301,8 +1301,8 @@ Examples:
 async function gatesStatusHandler(flags, issue) {
 	if (flags.verbose) this.logger.setVerbose(true);
 	const out = (s) => this.process.stdout.write(`${s}\n`);
-	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-DtrUbAb4.js");
-	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-BgfBAysh.js");
+	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-C54tIIYt.js");
+	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-5J1mJGG4.js");
 	const session = await openGateSession.call(this, flags["workspace-id"]);
 	if (!session) return;
 	const resolved = await resolveIssueRef.call(this, issue, session.workspaceId);
@@ -1316,7 +1316,7 @@ async function gatesStatusHandler(flags, issue) {
 			out(`${gate.gate_name ?? gate.link_id}: ${gate.status}`);
 		}
 		const outcomes = await checkIssueCiGates(deps, resolved.issueId, void 0, /* @__PURE__ */ new Map(), 1);
-		const { outcomeFails } = await import("./wait-BgCwtTB-.js");
+		const { outcomeFails } = await import("./wait-CjwKMB97.js");
 		this.process.exitCode = outcomes.some(outcomeFails) ? 1 : 0;
 	} catch (error) {
 		if (!(error instanceof CiWorkflowError)) throw error;
@@ -1584,7 +1584,8 @@ commit needed). A file merely behind an accepted version reads stale_version,
 never conflict. --publish runs only on the repository's
 default branch (refused elsewhere with PUBLISH_DEFAULT_BRANCH_ONLY, before any
 API call): it records the placements in Levr and files a pending version for
-each edited block of an active rule.
+each edited block of an active rule. Outside GitHub Actions it also needs HEAD
+to be on origin's default branch already, and it ignores GITHUB_REF.
 
 Exit code: 0 when every block is in sync, 1 otherwise; with --report, 0 except
 on a malformed tag. 2 for a usage, connection or API error.
@@ -1637,8 +1638,86 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { rulesCheckHandler } = await import("./checkHandler-CpMr5FBd.js");
+		const { rulesCheckHandler } = await import("./checkHandler-BGkCvimF.js");
 		return rulesCheckHandler;
+	}
+});
+
+//#endregion
+//#region src/commands/rules/import.ts
+const rulesImportCommand = buildCommand({
+	docs: {
+		brief: "Propose a rule for each lesson bullet of a section and tag it",
+		fullDescription: `For each top-level bullet with a bold title under --section that carries no
+rule tag yet, propose a convention rule in Levr and append its tag to the end
+of the bullet's last line. The lesson text is never changed.
+
+Evidence comes only from the bullet's docs/dev/lessons-learned.md#<anchor>
+link (and the ENG ids in that anchor's section of the doc), else from the
+commit that introduced the bullet. A bullet with neither is skipped and
+reported as skipped_no_evidence: no proposal, no tag. A git failure is not
+"no evidence": that bullet fails, and the command exits non-zero.
+
+Rules are proposed, never activated: a person reviews and accepts them. The
+import records no placement; commit the tags and the default-branch
+\`levr rules check\` run records them. A re-run skips tagged bullets and
+proposes no duplicate. A bullet whose proposal fails is left untagged and
+named, and the command exits non-zero. The file is re-read before it is
+written: if it changed meanwhile, nothing is written, and the RULE-n keys
+already proposed are named (a re-run adopts and tags them).
+
+Examples:
+  levr rules import --file CLAUDE.md --section "Lessons Learned"
+  levr rules import --file CLAUDE.md --section "Lessons Learned" --dry-run`
+	},
+	parameters: { flags: {
+		file: {
+			kind: "parsed",
+			parse: String,
+			brief: "The md file holding the lessons",
+			placeholder: "path"
+		},
+		section: {
+			kind: "parsed",
+			parse: String,
+			brief: "The heading whose bullets are imported",
+			placeholder: "heading"
+		},
+		repo: {
+			kind: "parsed",
+			parse: String,
+			brief: "owner/name the rules bind to (default: the origin remote)",
+			placeholder: "owner/name",
+			optional: true
+		},
+		"repository-id": {
+			kind: "parsed",
+			parse: String,
+			brief: "The repository's id in Levr, bound with its name",
+			placeholder: "uuid",
+			optional: true
+		},
+		"dry-run": {
+			kind: "boolean",
+			optional: true,
+			brief: "Resolve evidence and report; propose and write nothing"
+		},
+		json: {
+			kind: "boolean",
+			optional: true,
+			brief: "Print the report as JSON"
+		},
+		"workspace-id": {
+			kind: "parsed",
+			parse: String,
+			brief: "Workspace ID (for a login token with several workspaces)",
+			placeholder: "uuid",
+			optional: true
+		}
+	} },
+	loader: async () => {
+		const { rulesImportHandler } = await import("./importHandler-BXdVbiqq.js");
+		return rulesImportHandler;
 	}
 });
 
@@ -1716,14 +1795,14 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { rulesWriteHandler } = await import("./writeHandler-CO7mTZyR.js");
+		const { rulesWriteHandler } = await import("./writeHandler-CMr_GYAm.js");
 		return rulesWriteHandler;
 	}
 });
 
 //#endregion
 //#region package.json
-var version = "0.13.3";
+var version = "0.13.4";
 
 //#endregion
 //#region src/app.ts
@@ -1772,9 +1851,10 @@ const resultRoutes = buildRouteMap({
 const rulesRoutes = buildRouteMap({
 	routes: {
 		check: rulesCheckCommand,
-		write: rulesWriteCommand
+		write: rulesWriteCommand,
+		import: rulesImportCommand
 	},
-	docs: { brief: "Check and write the rule tags in md files" }
+	docs: { brief: "Check, write and import the rule tags in md files" }
 });
 const routes = buildRouteMap({
 	routes: {
@@ -1962,7 +2042,7 @@ else if (argv.length === 0 && shouldRunOnboarding({
 	stdinIsTTY: process.stdin.isTTY,
 	stdoutIsTTY: process.stdout.isTTY
 })) {
-	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-D-sHz691.js");
+	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-CM8PDvXj.js");
 	process.exitCode = await runOnboarding(await liveOnboardingDeps(process));
 } else {
 	let savedExitCode;

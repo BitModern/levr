@@ -23,6 +23,7 @@ import {
   type RulesApi,
 } from './rules-api.js';
 import { createRulesGitAtRoot, type RulesGit } from './rules-git.js';
+import { headingsOf, sectionName, sectionRange } from './section-range.js';
 
 /**
  * `levr rules write RULE-n --file <path>` (internal D9.4): insert or update
@@ -95,46 +96,6 @@ function refuse(message: string, exitCode: 1 | 2 = 1): WriteOutcome {
   };
 }
 
-/** An ATX heading line: its 0-based index, level and text. */
-interface Heading {
-  index: number;
-  level: number;
-  text: string;
-}
-
-/**
- * The ATX headings of `lines`, outside fenced code: a `# comment` line in a
- * fenced shell block is code, not a heading (round 3 F-210).
- */
-function headingsOf(lines: string[]): Heading[] {
-  const headings: Heading[] = [];
-  let fence: string | null = null;
-  lines.forEach((raw, index) => {
-    const line = raw.replace(/\r$/, '');
-    if (fence) {
-      const close = new RegExp(
-        `^ {0,3}${fence[0] === '`' ? '`' : '~'}{${fence.length},}\\s*$`,
-      );
-      if (close.test(line)) fence = null;
-      return;
-    }
-    const open = /^ {0,3}(`{3,}|~{3,})/.exec(line);
-    if (open) {
-      fence = open[1] as string;
-      return;
-    }
-    const heading = /^ {0,3}(#{1,6})(?:\s+(.*?))?\s*$/.exec(line);
-    if (heading) {
-      headings.push({
-        index,
-        level: (heading[1] as string).length,
-        text: (heading[2] ?? '').replace(/\s+#+$/, '').trim(),
-      });
-    }
-  });
-  return headings;
-}
-
 /** At most this many headings are listed when none is close. */
 const MAX_LISTED_HEADINGS = 8;
 
@@ -144,7 +105,7 @@ const MAX_LISTED_HEADINGS = 8;
  * other), else the file's headings, then how to add a new one.
  */
 export function headingHint(text: string, section: string): string {
-  const want = normaliseHeading(section.replace(/^#+\s*/, ''));
+  const want = normaliseHeading(sectionName(section));
   const headings = headingsOf(text.split('\n')).map((hd) => hd.text);
   const close = headings.filter((h) => {
     const have = normaliseHeading(h);
@@ -189,24 +150,18 @@ function insertBlock(
 ): string | null {
   if (section) {
     const lines = text.split('\n');
-    const name = section.trim().replace(/^#+\s*/, '');
-    const want = name.toLowerCase();
-    const headings = headingsOf(lines);
-    const at = headings.findIndex((hd) => hd.text.toLowerCase() === want);
-    const heading = headings[at];
-    if (!heading) {
+    const name = sectionName(section);
+    const range = sectionRange(text, section);
+    if (!range) {
       if (!createSection || name === '') return null;
       // --create-section: a new level-2 heading at the end, holding the block.
       const trimmed = text.replace(/\n*$/, '');
       const head = `## ${name}\n\n${block}\n`;
       return trimmed ? `${trimmed}\n\n${head}` : head;
     }
-    const headingIndex = heading.index;
+    const headingIndex = range.heading.index;
     const headingLine = headingIndex + 1;
-    const after = headings
-      .slice(at + 1)
-      .find((hd) => hd.level <= heading.level);
-    const nextHeading = after ? after.index + 1 : lines.length + 1;
+    const nextHeading = range.endLine + 1;
     const items = scanListItems(text).filter(
       (it) =>
         it.line > headingLine && it.line < nextHeading && it.indent === '',

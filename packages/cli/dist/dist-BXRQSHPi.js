@@ -4697,8 +4697,13 @@ function formatRuleTag(tag) {
 	const suspended = tag.suspended ? ` ${RULE_TAG_SUSPENDED}` : "";
 	return `<!-- ${RULE_TAG_MARKER} ${tag.key.toUpperCase()} v${tag.version} ${shortRuleHash(tag.hash)}${suspended} -->`;
 }
-/** A fence line (opening or closing) of fenced code. */
-const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})/;
+/**
+* A fence line (opening or closing) of fenced code. A backtick fence's info
+* string may not contain a backtick (CommonMark): a line such as "```foo```"
+* is an inline span, never a fence (ENG-19225, as section-range.ts does).
+* Tilde fences are unchanged. Group 1 is the fence run.
+*/
+const FENCE_LINE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 /** Leading spaces of a line. */
 function indentOf(line) {
 	return (/^ */.exec(line)?.[0] ?? "").length;
@@ -5843,6 +5848,55 @@ function computeRuleContentHash(title, body) {
 }
 
 //#endregion
+//#region ../shared/dist/rules/rule-text-hash.js
+/**
+* ENG-10232 D7 (F-019, F-020, F-029, ENG-19198): one reading of an untagged
+* lesson as a rule block, for the server (a CLAUDE.md drift row's text) and
+* the CLI (`levr rules import`, a bullet of the file) alike, so the two hash
+* a lesson byte for byte the same. Built only on D9's tag writer and parser
+* (`appendRuleTag`, `parseRuleTags`), which it never changes.
+*/
+/**
+* The tag an untagged item is read with: D9's grammar reads a block only
+* from a tagged item. Its fields never reach the hash (title and body do),
+* and RULE-0 names no rule (F-020).
+*/
+const PROBE_KEY = "RULE-0";
+const PROBE_TAG = formatRuleTag({
+	key: PROBE_KEY,
+	version: 1,
+	hash: "000000000000"
+});
+/**
+* The same tag, suspended: put where a text's trailing comment stands, it
+* tells whether that position holds a tag (outside code, the last token of
+* the item) without the grammar asking for a bold title.
+*/
+const SUSPENDED_PROBE_TAG = formatRuleTag({
+	key: PROBE_KEY,
+	version: 1,
+	hash: "000000000000",
+	suspended: true
+});
+/**
+* Read one untagged list item as a rule block (D9 grammar). `head` is the
+* item's start through its marker and spaces (`- `, `  1. `), `own` its text
+* after them, its continuation lines indented by `contentIndent` as in the
+* file. The item is a rule when the probe parses with nothing malformed and
+* the block its probe tag closes is unsuspended, with a bold title;
+* otherwise the reason says why not.
+*/
+function readUntaggedRule(head, own, contentIndent) {
+	const scan = parseRuleTags(`${head}${appendRuleTag(own, PROBE_TAG, " ".repeat(contentIndent))}\n`);
+	const block = scan.blocks.find((b) => b.key === PROBE_KEY);
+	if (scan.malformed.length > 0 || !block || block.title === null) return { reason: scan.malformed[0]?.reason ?? "not a rule block" };
+	return {
+		title: block.title,
+		body: block.body ?? ""
+	};
+}
+
+//#endregion
 //#region ../shared/dist/rules/placement-path.js
 /**
 * A path from the repository root or from ~/, of plain characters: a stored
@@ -5855,4 +5909,4 @@ function isSafePlacementPath(path) {
 }
 
 //#endregion
-export { JUDGE_GATE_KEYS, JUDGE_PRESETS, JUDGE_PRESET_IDS, PayloadError, appendRuleTag, buildJudgeSetupPrompt, compareRuleBlock, computeRuleContentHash, formatRuleBlock, formatRuleItemText, formatRuleTag, isJudgePresetId, isSafePlacementPath, jsonEqual, missingFiles, namedFiles, parsePayload, parseRuleTags, redactCiLogTokens, scanListItems, shortRuleHash, validatePayload };
+export { JUDGE_GATE_KEYS, JUDGE_PRESETS, JUDGE_PRESET_IDS, PayloadError, appendRuleTag, buildJudgeSetupPrompt, compareRuleBlock, computeRuleContentHash, formatRuleBlock, formatRuleItemText, formatRuleTag, isJudgePresetId, isSafePlacementPath, jsonEqual, missingFiles, namedFiles, parsePayload, parseRuleTags, readUntaggedRule, redactCiLogTokens, scanListItems, shortRuleHash, validatePayload };

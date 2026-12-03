@@ -82,6 +82,7 @@ vi.mock('@levr-one/sdk', () => ({
 const { RULES_ROUTES, RulesApiError, createRulesApi } = await import(
   './rules-api.js'
 );
+const { IMPORT_MCP_ROUTE } = await import('./importHandler.js');
 
 /** Without it the SDK sends no Authorization header on these routes. */
 const BEARER = [{ scheme: 'bearer', type: 'http' }];
@@ -134,6 +135,17 @@ describe('levr rules REST routes (internal)', () => {
       );
     });
   }
+
+  it(`import: ${IMPORT_MCP_ROUTE.method} ${IMPORT_MCP_ROUTE.url} is served by McpController (internal)`, () => {
+    // The MCP controller puts @Version before the method decorator, so it is
+    // pinned on its own: the base path, then the versioned bare POST.
+    const text = source('mcp/mcp.controller.ts');
+    expect(/@Controller\('([^']+)'\)/.exec(text)?.[1]).toBe('mcp');
+    expect(text).toMatch(
+      /@Version\('1'\)\s*\n\s*@Post\(\)\s*\n[\s\S]*?async handleMcpPost\(/,
+    );
+    expect(IMPORT_MCP_ROUTE).toEqual({ method: 'POST', url: '/v1/mcp' });
+  });
 
   it('each RulesApi call sends its route method, URL, path, query, body and bearer security', async () => {
     const api = createRulesApi();

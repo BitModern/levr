@@ -6,8 +6,9 @@ import "./resolve-token-D4CKzJuG.js";
 import "./workspace-store-CeM87FiE.js";
 import "./resolve-workspace-9QEmf5nY.js";
 import { connect } from "./connect-CL8WooSZ.js";
-import { compareRuleBlock, computeRuleContentHash, formatRuleTag, isSafePlacementPath, parseRuleTags, shortRuleHash } from "./dist-COhZIcSv.js";
-import { createRulesApi, createRulesGitAtRoot, placementStatusOf, publishTarget, resolvePublishRef, writeFileAtomic } from "./writeHandler-rX-e1DAl.js";
+import { compareRuleBlock, computeRuleContentHash, formatRuleTag, isSafePlacementPath, parseRuleTags, shortRuleHash } from "./dist-BXRQSHPi.js";
+import { createRulesApi, createRulesGitAtRoot, placementStatusOf, publishTarget, resolvePublishRef } from "./section-range-BfbPcvHo.js";
+import { writeFileAtomic } from "./writeHandler-z0MBBCyx.js";
 import * as path$1 from "node:path";
 import { readFile } from "node:fs/promises";
 
@@ -124,6 +125,18 @@ async function executeCheck(flags, target, deps) {
 		if (dirty.length > 0) {
 			stderr.push(`--publish needs the tracked md files to match HEAD (${head.slice(0, 12)}); these differ: ${dirty.join(", ")}. Commit or stash them, or run without --publish.`);
 			return done(2);
+		}
+		if (deps.env["GITHUB_ACTIONS"] !== "true") {
+			const branch = publishTargetRef.replace(/^refs\/heads\//, "");
+			const tip = deps.git.remoteBranchCommit(branch);
+			if (!tip) {
+				stderr.push(`cannot read origin/${branch}; --publish outside CI records only a commit the remote has`);
+				return done(2);
+			}
+			if (tip !== head && deps.git.isAncestor(head, tip) !== true) {
+				stderr.push(`HEAD ${head.slice(0, 12)} is not on origin/${branch}; push it first, or run without --publish`);
+				return done(2);
+			}
 		}
 		publishAt = {
 			ref: publishTargetRef,

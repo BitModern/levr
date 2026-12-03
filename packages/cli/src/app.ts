@@ -23,6 +23,7 @@ import { gatesWaitCommand } from './commands/gates/wait.js';
 import { attachCommand } from './commands/attach.js';
 import { resultAppendCommand } from './commands/result/append.js';
 import { rulesCheckCommand } from './commands/rules/check.js';
+import { rulesImportCommand } from './commands/rules/import.js';
 import { rulesWriteCommand } from './commands/rules/write.js';
 import { version } from '../package.json' with { type: 'json' };
 
@@ -98,9 +99,11 @@ const rulesRoutes = buildRouteMap({
   routes: {
     check: rulesCheckCommand,
     write: rulesWriteCommand,
+    // internal D7.1: propose rules for a section's lessons and tag them.
+    import: rulesImportCommand,
   },
   docs: {
-    brief: 'Check and write the rule tags in md files',
+    brief: 'Check, write and import the rule tags in md files',
   },
 });
 

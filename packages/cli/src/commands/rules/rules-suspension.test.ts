@@ -62,6 +62,7 @@ describe('rules suspension through the file (internal D3.4)', () => {
       headCommit: () => 'c'.repeat(40),
       currentRef: () => 'refs/heads/main',
       defaultBranch: () => 'main',
+      remoteBranchCommit: () => null,
       isAncestor: () => null,
       lastChange: () => null,
       repoFullName: () => 'owner/repo',
