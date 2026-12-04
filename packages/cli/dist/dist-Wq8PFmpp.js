@@ -5913,4 +5913,57 @@ function isSafePlacementPath(path) {
 }
 
 //#endregion
+//#region ../shared/dist/schemas/memory-pressure-keys.js
+/**
+* [issue:ENG-20283] The keys of the client memory-pressure events, declared
+* ONCE. The client reporter's test and the backend's strict schemas
+* (`events.controller.ts`) both compare against these lists, so a key added
+* or renamed on one side fails a test instead of 400ing every event in
+* production. A leaf module: no imports.
+*/
+const MEMORY_SAMPLE_KEYS = [
+	"heap_mb",
+	"heap_limit_mb",
+	"heap_precise",
+	"max_heap_mb",
+	"route",
+	"gate_state",
+	"visibility",
+	"active_registry_rows",
+	"page_age_ms",
+	"session_id",
+	"client_version",
+	"counter_window_ms",
+	"live_deltas_60s",
+	"live_flushes_60s",
+	"max_pending_live_flushes_60s",
+	"table_bumps_60s",
+	"issue_table_bumps_60s",
+	"query_reruns_60s",
+	"query_rerun_rows_60s",
+	"query_results_changed_60s",
+	"deserialize_calls_60s",
+	"rows_cloned_60s",
+	"top_cloned_entity",
+	"top_cloned_entity_rows_60s",
+	"live_cloned_arrays",
+	"live_cloned_rows"
+];
+/** `sync.memory_watermark`: a sample plus the watermark it crossed. */
+const MEMORY_WATERMARK_KEYS = [
+	...MEMORY_SAMPLE_KEYS,
+	"threshold_mb",
+	"heap_growth_mb",
+	"sample_interval_ms"
+];
+/** `sync.memory_last_breath`: the previous load's last sample. */
+const MEMORY_LAST_BREATH_KEYS = [
+	...MEMORY_SAMPLE_KEYS,
+	"age_ms",
+	"ms_before_next_load",
+	"was_discarded",
+	"navigation_type"
+];
+
+//#endregion
 export { JUDGE_GATE_KEYS, JUDGE_PRESETS, JUDGE_PRESET_IDS, PayloadError, appendRuleTag, buildJudgeSetupPrompt, compareRuleBlock, computeRuleContentHash, formatRuleBlock, formatRuleItemText, formatRuleTag, isJudgePresetId, isSafePlacementPath, jsonEqual, missingFiles, namedFiles, parsePayload, parseRuleTags, readUntaggedRule, redactCiLogTokens, scanListItems, shortRuleHash, validatePayload };
