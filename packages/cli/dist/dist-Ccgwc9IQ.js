@@ -5913,6 +5913,27 @@ function isSafePlacementPath(path) {
 }
 
 //#endregion
+//#region ../shared/dist/automation-flaky/classify-retry-pass.js
+const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, "g");
+
+//#endregion
+//#region ../shared/dist/automation-flaky/duration-stats.js
+const MIN_DELTA_MS = Object.freeze({
+	test: 2e3,
+	suite: 1e4
+});
+
+//#endregion
+//#region ../shared/dist/automation-flaky/source-currency.js
+/** The stored value. Strict: an unknown key is malformed. */
+const SourceCurrencySettingSchema = z.object({ days: z.number().int().min(1).max(365) }).strict();
+const DAY_MS$1 = 1440 * 60 * 1e3;
+
+//#endregion
+//#region ../shared/dist/automation-flaky/count-window.js
+const DAY_MS = 1440 * 60 * 1e3;
+
+//#endregion
 //#region ../shared/dist/schemas/memory-pressure-keys.js
 /**
 * [issue:ENG-20283] The keys of the client memory-pressure events, declared
