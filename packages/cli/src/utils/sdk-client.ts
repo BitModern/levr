@@ -12,20 +12,30 @@ import type {
   UpdateRunResultVariantDto,
   UploadAttachmentResponseDto,
 } from '@levr-one/sdk';
+import { version } from '../../package.json' with { type: 'json' };
+import { getCiMetadata } from './ci-detect.js';
 import { getApiUrl } from './env.js';
 import type { ResolvedAuth } from '../types/auth-types.js';
 
 /**
  * Configure the SDK client with the resolved auth token and API URL.
+ *
+ * The User-Agent names the CLI and its CI provider (internal, plan
+ * internal D2): `levr-cli/<version> (ci=<ci_provider>|local)`, the provider
+ * from getCiMetadata() (`generic_ci` when only CI=true is set), `local` off
+ * CI. Staff analytics reads it to classify CI pushes as automated; it is
+ * never used for auth.
  */
 export function configureClient(
   auth: ResolvedAuth,
   workspaceId?: string,
 ): void {
+  const ci = getCiMetadata()?.ci_provider ?? 'local';
   client.setConfig({
     baseUrl: getApiUrl(),
     auth: () => auth.token,
     workspaceId,
+    headers: { 'User-Agent': `levr-cli/${version} (ci=${ci})` },
   });
 }
 

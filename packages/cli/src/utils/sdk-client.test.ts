@@ -1,12 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+const { mockSetConfig } = vi.hoisted(() => ({ mockSetConfig: vi.fn() }));
+
 vi.mock('@levr-one/sdk', () => ({
-  client: { setConfig: vi.fn() },
+  client: { setConfig: mockSetConfig },
   importCreateV1: vi.fn(),
 }));
 
+vi.mock('./ci-detect.js', () => ({
+  getCiMetadata: vi.fn(),
+  detectSource: vi.fn(),
+}));
+
 import { importCreateV1 } from '@levr-one/sdk';
-import { uploadImport } from './sdk-client.js';
+import type { CiEnvironment } from '@levr/ci-env';
+import { version } from '../../package.json' with { type: 'json' };
+import { getCiMetadata } from './ci-detect.js';
+import { configureClient, uploadImport } from './sdk-client.js';
 
 const mockImportCreate = vi.mocked(importCreateV1);
 
@@ -60,5 +70,57 @@ describe('uploadImport request body', () => {
     >;
     expect(body).not.toHaveProperty('parent_folder_id');
     expect(body).not.toHaveProperty('update_mode');
+  });
+});
+
+// internal (plan internal D2): the CLI names itself and its CI in the
+// User-Agent, so staff analytics can classify CI pushes as automated.
+describe('configureClient User-Agent', () => {
+  const mockCi = vi.mocked(getCiMetadata);
+  const auth = { token: 'tok' } as Parameters<typeof configureClient>[0];
+
+  function userAgentSent(): string | undefined {
+    const config = mockSetConfig.mock.calls.at(-1)?.[0] as
+      | { headers?: Record<string, string> }
+      | undefined;
+    return config?.headers?.['User-Agent'];
+  }
+
+  beforeEach(() => {
+    mockSetConfig.mockReset();
+    mockCi.mockReset();
+  });
+
+  it('sends levr-cli/<version> (ci=github_actions) on GitHub Actions', () => {
+    mockCi.mockReturnValue({
+      ci_provider: 'github_actions',
+    } as CiEnvironment);
+    configureClient(auth, 'ws-1');
+    expect(userAgentSent()).toBe(`levr-cli/${version} (ci=github_actions)`);
+  });
+
+  it('sends ci=generic_ci when only CI=true is set', () => {
+    mockCi.mockReturnValue({ ci_provider: 'generic_ci' } as CiEnvironment);
+    configureClient(auth);
+    expect(userAgentSent()).toBe(`levr-cli/${version} (ci=generic_ci)`);
+  });
+
+  it('sends ci=local off CI', () => {
+    mockCi.mockReturnValue(undefined);
+    configureClient(auth);
+    expect(userAgentSent()).toBe(`levr-cli/${version} (ci=local)`);
+  });
+
+  it('keeps the base URL, auth and workspace it already set', () => {
+    mockCi.mockReturnValue(undefined);
+    configureClient(auth, 'ws-1');
+    const config = mockSetConfig.mock.calls.at(-1)?.[0] as {
+      auth: () => string;
+      workspaceId?: string;
+      baseUrl?: string;
+    };
+    expect(config.auth()).toBe('tok');
+    expect(config.workspaceId).toBe('ws-1');
+    expect(typeof config.baseUrl).toBe('string');
   });
 });
