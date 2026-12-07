@@ -19,7 +19,7 @@ See [arch.md](arch.md) for architecture, component diagrams, auth flows, and dat
 1. Build: `yarn turbo run build --filter=@levr-one/cli...`
 2. Measure: `find packages/cli/dist -type f -printf '%s\n' | awk '{s+=$1} END {print s}'`
 3. Set `MAX_CLI_BUNDLE_BYTES` to that number plus 30%, rounded up to the next KB (1024 bytes).
-4. Update the comment above the constant: the new baseline in bytes, the commit SHA you measured at, and one sentence on why the CLI grew.
+4. Put the new baseline in bytes, the commit SHA you measured at, and one sentence on why the CLI grew in the commit message. Do not add them to the comment above the constant: a history kept there conflicted on every concurrent bump (internal). The current baseline is in the message of the last commit that changed the constant: `git log -1 -G'MAX_CLI_BUNDLE_BYTES = ' -- scripts/check-cli-bundle.ts`.
 
 ## `mcp add` flags
 
