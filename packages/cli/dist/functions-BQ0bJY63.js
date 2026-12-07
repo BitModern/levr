@@ -1,4 +1,4 @@
-import { client } from "./sdk-client-BG1UYFUO.js";
+import { client } from "./sdk-client-__FDvt21.js";
 
 //#region ../sdk-public/dist/gen/gate-binding-transfer/functions.js
 /** GET /v1/gate/bindings/export */

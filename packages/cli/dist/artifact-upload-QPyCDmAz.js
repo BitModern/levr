@@ -1,4 +1,4 @@
-import { uploadAttachment } from "./sdk-client-BG1UYFUO.js";
+import { uploadAttachment } from "./sdk-client-__FDvt21.js";
 import { sleep } from "./sleep-xRUj0RMW.js";
 import { constants, promises, readlinkSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";

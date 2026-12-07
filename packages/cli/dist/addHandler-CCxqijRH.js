@@ -1,10 +1,10 @@
-import "./package-CAXYc0a2.js";
-import { configureClient } from "./sdk-client-BG1UYFUO.js";
+import "./package-DR3Kw8dH.js";
+import { configureClient } from "./sdk-client-__FDvt21.js";
 import "./token-refresh-Bag3wO7U.js";
 import { getApiUrl } from "./env-6ZPhkPlx.js";
 import { resolveToken } from "./resolve-token-BB6cPCPo.js";
 import "./workspace-store-BPGBUUHp.js";
-import { fetchSites } from "./resolve-workspace-DmvmMPG9.js";
+import { fetchSites } from "./resolve-workspace-B96aZeF5.js";
 import "./dist-DuoOPwRu.js";
 import { DEFAULT_SERVER_NAME, HARNESSES, HARNESS_SCOPES, SAME_FILE_AS_MCP_CONFIG, besideName, buildServerEntry, collidingScope, defaultEnv, defaultScope, entryPathFor, entryUrl, expandConfigPath, expandTilde, getAtPath, getHarness, isValidEntryName, projectKeyFor, readServerEntry, readTextOrNull, renderHarnessCommand, resolveConfigPath, resolveProjectRoot, scopeDef, supportedScopes, supportsScope, whichPathSync, workspaceKeyOf } from "./paths-BUPck8Yz.js";
 import { UnsupportedConfigShapeError, adapterFor, detectSync, jsoncAdapter, tomlAdapter } from "./detect-CtWJBKYh.js";

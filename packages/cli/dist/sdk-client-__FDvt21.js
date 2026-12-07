@@ -1,4 +1,4 @@
-import { version } from "./package-CAXYc0a2.js";
+import { version } from "./package-DR3Kw8dH.js";
 import { getApiUrl } from "./env-6ZPhkPlx.js";
 import { detectCiEnvironment } from "./dist-DuoOPwRu.js";
 

@@ -1,5 +1,5 @@
-import "./package-CAXYc0a2.js";
-import { authGetProfileV1, configureClient } from "./sdk-client-BG1UYFUO.js";
+import "./package-DR3Kw8dH.js";
+import { authGetProfileV1, configureClient } from "./sdk-client-__FDvt21.js";
 import { classifyToken, isTokenExpired } from "./token-refresh-Bag3wO7U.js";
 import { getApiUrl, getPatToken, readCredentials } from "./env-6ZPhkPlx.js";
 import "./dist-DuoOPwRu.js";

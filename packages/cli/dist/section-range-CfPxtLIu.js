@@ -1,4 +1,4 @@
-import { client } from "./sdk-client-BG1UYFUO.js";
+import { client } from "./sdk-client-__FDvt21.js";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 

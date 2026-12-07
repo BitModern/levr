@@ -1,6 +1,6 @@
-import { client, configureClient } from "./sdk-client-BG1UYFUO.js";
+import { client, configureClient } from "./sdk-client-__FDvt21.js";
 import { resolveToken } from "./resolve-token-BB6cPCPo.js";
-import { resolveWorkspaceFor } from "./resolve-workspace-DmvmMPG9.js";
+import { resolveWorkspaceFor } from "./resolve-workspace-B96aZeF5.js";
 
 //#region src/utils/connect.ts
 /**

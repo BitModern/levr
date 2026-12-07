@@ -1,8 +1,8 @@
-import "./package-CAXYc0a2.js";
-import { configureClient } from "./sdk-client-BG1UYFUO.js";
+import "./package-DR3Kw8dH.js";
+import { configureClient } from "./sdk-client-__FDvt21.js";
 import { CLI_CLIENT_ID, getApiUrl, getAuthUrl, setSessionApiUrl, writeCredentials } from "./env-6ZPhkPlx.js";
 import { saveWorkspace } from "./workspace-store-BPGBUUHp.js";
-import { autoSelectWorkspace, fetchSites } from "./resolve-workspace-DmvmMPG9.js";
+import { autoSelectWorkspace, fetchSites } from "./resolve-workspace-B96aZeF5.js";
 import "./dist-DuoOPwRu.js";
 import { sleep } from "./sleep-xRUj0RMW.js";
 import { resolveMcpUrl, scopedMcpUrl } from "./url-CHl68poh.js";

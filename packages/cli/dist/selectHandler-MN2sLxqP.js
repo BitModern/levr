@@ -1,5 +1,5 @@
-import "./package-CAXYc0a2.js";
-import { authGetSitesV1, configureClient } from "./sdk-client-BG1UYFUO.js";
+import "./package-DR3Kw8dH.js";
+import { authGetSitesV1, configureClient } from "./sdk-client-__FDvt21.js";
 import "./token-refresh-Bag3wO7U.js";
 import "./env-6ZPhkPlx.js";
 import { resolveToken } from "./resolve-token-BB6cPCPo.js";

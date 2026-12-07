@@ -1,4 +1,4 @@
-import { authGetSitesV1 } from "./sdk-client-BG1UYFUO.js";
+import { authGetSitesV1 } from "./sdk-client-__FDvt21.js";
 import { clearWorkspace, loadWorkspace, saveWorkspace } from "./workspace-store-BPGBUUHp.js";
 
 //#region src/workspace/resolve-workspace.ts

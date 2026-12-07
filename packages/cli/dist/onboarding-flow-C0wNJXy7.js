@@ -1,11 +1,11 @@
 import { buildContext } from "./context-DM60OOvm.js";
-import "./package-CAXYc0a2.js";
-import { configureClient } from "./sdk-client-BG1UYFUO.js";
+import "./package-DR3Kw8dH.js";
+import { configureClient } from "./sdk-client-__FDvt21.js";
 import "./token-refresh-Bag3wO7U.js";
 import { getPatToken, readCredentials } from "./env-6ZPhkPlx.js";
 import { resolveToken } from "./resolve-token-BB6cPCPo.js";
 import { loadWorkspace, saveWorkspace } from "./workspace-store-BPGBUUHp.js";
-import { fetchSites } from "./resolve-workspace-DmvmMPG9.js";
+import { fetchSites } from "./resolve-workspace-B96aZeF5.js";
 import "./dist-DuoOPwRu.js";
 import { DEFAULT_SERVER_NAME } from "./paths-BUPck8Yz.js";
 import { detectSync } from "./detect-CtWJBKYh.js";
@@ -270,7 +270,7 @@ async function liveOnboardingDeps(base) {
 			}
 		},
 		async signIn(mode) {
-			const { performLogin } = await import("./loginHandler-De49NUaz.js");
+			const { performLogin } = await import("./loginHandler-BMY22Kxd.js");
 			const step = stepContext();
 			if (await performLogin(step.ctx, {
 				deviceCode: false,
@@ -291,7 +291,7 @@ async function liveOnboardingDeps(base) {
 		pinWorkspace: (id) => saveWorkspace(id),
 		mcpClients: () => detectedClients(),
 		async addMcp() {
-			const { mcpAddHandler } = await import("./addHandler-B6KKHf5j.js");
+			const { mcpAddHandler } = await import("./addHandler-CCxqijRH.js");
 			const step = stepContext();
 			await mcpAddHandler.call(step.ctx, {
 				all: false,
@@ -301,7 +301,7 @@ async function liveOnboardingDeps(base) {
 			return stepResultOf(step.exitCode());
 		},
 		async addBrowserMcp() {
-			const { mcpAddHandler } = await import("./addHandler-B6KKHf5j.js");
+			const { mcpAddHandler } = await import("./addHandler-CCxqijRH.js");
 			const plan = browserInstallPlan(detectSync(void 0, { serverName: DEFAULT_SERVER_NAME }));
 			const pinned = loadWorkspace();
 			const site = pinned === null ? void 0 : (await fetchSites()).find((s) => s.workspace_id === pinned);
@@ -343,11 +343,11 @@ async function liveOnboardingDeps(base) {
 			})).ok;
 		},
 		async gatesStatus() {
-			const { liveGatesSetupStatus } = await import("./setupHandler-6gWTAJHJ.js");
+			const { liveGatesSetupStatus } = await import("./setupHandler--Pcc8ADP.js");
 			return liveGatesSetupStatus(stepContext().ctx);
 		},
 		async gatesSetup() {
-			const { gatesSetupHandler } = await import("./setupHandler-6gWTAJHJ.js");
+			const { gatesSetupHandler } = await import("./setupHandler--Pcc8ADP.js");
 			const step = stepContext();
 			await gatesSetupHandler.call(step.ctx, {
 				"dry-run": false,
