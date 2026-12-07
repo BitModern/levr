@@ -6,7 +6,7 @@ import "./resolve-token-D4CKzJuG.js";
 import "./workspace-store-CeM87FiE.js";
 import "./resolve-workspace-9QEmf5nY.js";
 import { connect } from "./connect-CL8WooSZ.js";
-import { appendRuleTag, computeRuleContentHash, formatRuleBlock, formatRuleTag, parseRuleTags, readUntaggedRule, scanListItems, shortRuleHash } from "./dist-Ccgwc9IQ.js";
+import { appendRuleTag, computeRuleContentHash, formatRuleBlock, formatRuleTag, parseRuleTags, readUntaggedRule, scanListItems, shortRuleHash } from "./dist-5OGWYjko.js";
 import { RULES_ROUTES, createRulesGitAtRoot, sectionName, sectionRange } from "./section-range-BfbPcvHo.js";
 import * as path$1 from "node:path";
 import { randomBytes } from "node:crypto";

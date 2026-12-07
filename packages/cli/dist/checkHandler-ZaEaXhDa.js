@@ -6,9 +6,9 @@ import "./resolve-token-D4CKzJuG.js";
 import "./workspace-store-CeM87FiE.js";
 import "./resolve-workspace-9QEmf5nY.js";
 import { connect } from "./connect-CL8WooSZ.js";
-import { compareRuleBlock, computeRuleContentHash, formatRuleTag, isSafePlacementPath, parseRuleTags, shortRuleHash } from "./dist-Ccgwc9IQ.js";
+import { compareRuleBlock, computeRuleContentHash, formatRuleTag, isSafePlacementPath, parseRuleTags, shortRuleHash } from "./dist-5OGWYjko.js";
 import { createRulesApi, createRulesGitAtRoot, placementStatusOf, publishTarget, resolvePublishRef } from "./section-range-BfbPcvHo.js";
-import { writeFileAtomic } from "./writeHandler-QmZgUtDf.js";
+import { writeFileAtomic } from "./writeHandler-BPp06uLP.js";
 import * as path$1 from "node:path";
 import { readFile } from "node:fs/promises";
 

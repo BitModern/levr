@@ -363,83 +363,223 @@ const AUTOMATION_RETENTION_DEFAULTS = Object.freeze({
 });
 
 //#endregion
-//#region ../shared/dist/runs/ci-log-redaction.js
-const CI_LOG_TOKEN_PATTERNS = [
+//#region ../shared/dist/vendor/foundation-guard/src/index.js
+/**
+* Foundation Guard (TypeScript) v0.1: safety for untrusted text.
+*
+* - scrub(text): mask credentials before text leaves the machine (logs, bug
+*   reports, stored output). Pure, and linear in the length of the text.
+* - findSecrets(text) / containsSecret(text): where the credentials are, or
+*   whether there are any, without changing the text.
+* - scrubTail(text, keepChars): the masked END of a text, at most keepChars
+*   long. The whole text is masked first and only then cut, so a cut never
+*   hides a credential from the masker.
+* - clean(text) / hasHiddenChars(text): make untrusted text safe to show to a
+*   person or an agent (zero-width, bidirectional and tag characters).
+*
+* No dependencies. Every credential pattern is a fixed prefix plus ONE greedy
+* character-class run with nothing after it (or a bounded quantifier), so no
+* pattern backtracks per start position and a hostile log cannot make it slow.
+* The bare-JWT shape, which needs a `.` after a run, is found by a scanner, not
+* a regex. The scanner and the installation-token shape were moved out of the
+* Levr monorepo's CI log mask, which is where they were first made linear.
+*/
+const REDACTED = "[REDACTED]";
+/** Bearer scheme word, and `NAME=` / `NAME: ` in front of a secret value, stay readable. */
+const keepBearer = (m) => (m[1] ?? "").length + (m[2] ?? "").length;
+const keepName = (m) => m[0].length - (m[5] ?? "").length;
+/**
+* The value of a `name = value` pair is a credential when it is long enough to be
+* one and does not read as prose or as an already-masked value. `token: undefined`
+* and `password: forgotten link broken` stay readable.
+*/
+function isCredentialValue(m) {
+	const value = m[5] ?? "";
+	if (value.includes("[") || /^[a-z]+(?:[_-][a-z]+)+$/.test(value)) return false;
+	if (/\d/.test(value)) return value.length >= 8;
+	return (m[3] ?? "").includes("=") ? value.length >= 12 : value.length >= 16;
+}
+const SHAPES = [
 	{
-		re: /\bghs_[0-9]+_[A-Za-z0-9_.-]{8,}/g,
-		replacement: "[REDACTED]"
+		kind: "private-key",
+		re: /-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----[A-Za-z0-9+/=\s]*/g
 	},
 	{
-		re: /\bgh[pousr]_[A-Za-z0-9]{8,}/g,
-		replacement: "[REDACTED]"
+		kind: "private-key",
+		re: /-----END [A-Z ]{0,40}PRIVATE KEY-----/g
 	},
 	{
-		re: /\bgithub_pat_[A-Za-z0-9_]{8,}/g,
-		replacement: "[REDACTED]"
+		kind: "github-token",
+		re: /\bghs_[0-9]+_[A-Za-z0-9_.-]{8,}/g
 	},
 	{
-		re: /\btq_[A-Za-z0-9]{20,}/g,
-		replacement: "[REDACTED]"
+		kind: "github-token",
+		re: /\bgh[pousr]_[A-Za-z0-9]{8,}/g
 	},
 	{
-		re: /\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi,
-		replacement: "$1 [REDACTED]"
+		kind: "github-token",
+		re: /\bgithub_pat_[A-Za-z0-9_]{8,}/g
+	},
+	{
+		kind: "aws-key",
+		re: /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g
+	},
+	{
+		kind: "stripe-key",
+		re: /\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{10,}/g
+	},
+	{
+		kind: "api-key",
+		re: /\bsk-[A-Za-z0-9_-]{16,}/g
+	},
+	{
+		kind: "slack-token",
+		re: /\bxox[abprs]-[A-Za-z0-9-]{10,}/g
+	},
+	{
+		kind: "linear-key",
+		re: /\blin_(?:api|oauth)_[A-Za-z0-9]{20,}/g
+	},
+	{
+		kind: "google-api-key",
+		re: /\bAIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])/g
+	},
+	{
+		kind: "bearer",
+		re: /\b(Bearer)(\s+)[A-Za-z0-9._~+/=-]{8,}/gi,
+		keep: keepBearer
+	},
+	{
+		kind: "url-credentials",
+		re: /\b[a-z][a-z0-9+.-]{0,30}:\/\/[^\s/:@]{1,128}:[^\s/@]{1,256}(?=@)/gi,
+		keep: (m) => m[0].indexOf("://") + 3
+	},
+	{
+		kind: "named-secret",
+		re: /(password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)(["']?)(\s*[=:]\s*)(["']?)([^\s"']{8,})/gi,
+		keep: keepName,
+		skip: (m) => !isCredentialValue(m)
 	}
 ];
-const REDACTED = "[REDACTED]";
-/**
-* A maximal run of base64url characters and dots: the only text a bare JWT
-* can live in. The class has no trailer, so the regex never backtracks.
-*/
+/** A maximal run of base64url characters and dots: the only text a bare JWT can live in. No trailer, so it never backtracks. */
 const DOTTED_RUN = /[A-Za-z0-9_.-]+/g;
-/** The shortest header segment (`eyJ` plus 8) and body/signature segment. */
+/** The shortest header segment (`eyJ` plus 8) and body or signature segment. */
 const JWT_HEADER_MIN = 11;
 const JWT_SEGMENT_MIN = 8;
 /**
-* Where a bare JWT header may start in `segment` (a run of base64url
-* characters with no dot): the leftmost `eyJ` at the segment's start or right
-* after a `-`, the two places where `\b` holds before `e` inside a run. The
-* leftmost one has the longest remainder, so it is the only one worth trying.
+* Where a bare JWT header may start in `segment` (a run of base64url characters
+* with no dot): the leftmost `eyJ` at the segment's start or right after a `-`,
+* the two places where `\b` holds before `e` inside a run.
 */
 function jwtHeaderStart(segment) {
 	if (segment.startsWith("eyJ")) return 0;
 	const at = segment.indexOf("-eyJ");
 	return at < 0 ? -1 : at + 1;
 }
-/**
-* Mask bare JWTs (an Actions OIDC token, a Levr OAuth access token) in one
-* dotted run: an `eyJ` header of 11 or more characters, then two dot-led
-* segments of 8 or more, matching exactly what
-* `/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g` did, in
-* one pass over the run.
-*/
-function maskJwtsInRun(run) {
-	if (!run.includes("eyJ")) return run;
+/** Bare JWTs in one dotted run, as spans (an `eyJ` header of 11+ characters, then two dot-led segments of 8+), in one pass. */
+function jwtSpans(run, offset, out) {
+	if (!run.includes("eyJ")) return;
 	const segments = run.split(".");
-	const out = [];
+	let pos = offset;
 	let i = 0;
 	while (i < segments.length) {
-		const seg = segments[i];
+		const seg = segments[i] ?? "";
 		const start = jwtHeaderStart(seg);
-		if (start >= 0 && seg.length - start >= JWT_HEADER_MIN && i + 2 < segments.length && segments[i + 1].length >= JWT_SEGMENT_MIN && segments[i + 2].length >= JWT_SEGMENT_MIN) {
-			out.push(seg.slice(0, start) + REDACTED);
+		const body = segments[i + 1];
+		const sig = segments[i + 2];
+		if (start >= 0 && seg.length - start >= JWT_HEADER_MIN && body !== void 0 && sig !== void 0 && body.length >= JWT_SEGMENT_MIN && sig.length >= JWT_SEGMENT_MIN) {
+			const end = pos + seg.length + 1 + body.length + 1 + sig.length;
+			out.push({
+				kind: "jwt",
+				start: pos + start,
+				end,
+				keep: 0
+			});
+			pos = end + 1;
 			i += 3;
 		} else {
-			out.push(seg);
+			pos += seg.length + 1;
 			i += 1;
 		}
 	}
-	return out.join(".");
+}
+function overlaps(covered, start, end) {
+	for (let i = start; i < end; i++) if (covered[i] === 1) return true;
+	return false;
+}
+function scan(text, options) {
+	const candidates = [];
+	const push = (shape) => {
+		const re = new RegExp(shape.re.source, shape.re.flags.includes("g") ? shape.re.flags : `${shape.re.flags}g`);
+		const keep = "keep" in shape ? shape.keep : void 0;
+		const skip = "skip" in shape ? shape.skip : void 0;
+		let match;
+		while ((match = re.exec(text)) !== null) {
+			if (match[0].length === 0) {
+				re.lastIndex += 1;
+				continue;
+			}
+			if (skip?.(match)) continue;
+			const start = match.index;
+			candidates.push({
+				kind: shape.kind,
+				start,
+				end: start + match[0].length,
+				keep: keep ? keep(match) : 0
+			});
+		}
+	};
+	for (const extra of options?.extra ?? []) push(extra);
+	for (const shape of SHAPES) {
+		if (shape.kind === "named-secret") jwtRuns(text, candidates);
+		push(shape);
+	}
+	const covered = new Uint8Array(text.length);
+	const kept = [];
+	for (const c of candidates) {
+		if (overlaps(covered, c.start, c.end)) continue;
+		covered.fill(1, c.start, c.end);
+		kept.push(c);
+	}
+	return kept.sort((a, b) => a.start - b.start);
+}
+function jwtRuns(text, out) {
+	const re = new RegExp(DOTTED_RUN.source, DOTTED_RUN.flags);
+	let run;
+	while ((run = re.exec(text)) !== null) jwtSpans(run[0], run.index, out);
 }
 /**
-* Mask GitHub tokens, Levr `tq_` personal access tokens, `Bearer` values and
-* bare JWTs in `text`. Pure and linear in `text`; text with none of them is
-* returned unchanged.
+* Mask the credentials in `text`. Pure and linear in `text`; text with none is
+* returned unchanged. A `Bearer` scheme word and the `NAME=` in front of a
+* secret value stay, so the line still says what was there.
+*/
+function scrub(text, options) {
+	const spans = scan(text, options);
+	if (spans.length === 0) return text;
+	const replacement = options?.replacement ?? REDACTED;
+	let out = "";
+	let at = 0;
+	for (const s of spans) {
+		out += text.slice(at, s.start + s.keep) + replacement;
+		at = s.end;
+	}
+	return out + text.slice(at);
+}
+
+//#endregion
+//#region ../shared/dist/runs/ci-log-redaction.js
+const OPTIONS = { extra: [{
+	kind: "levr-token",
+	re: /\btq_[A-Za-z0-9]{20,}/g
+}] };
+/**
+* Mask credentials in `text`: GitHub, AWS, Stripe, Slack, Linear, Google and
+* Levr tokens, PEM private keys, `Bearer` values, URL credentials, bare JWTs
+* and `NAME=value` secrets. Pure and linear in `text`; text with none of them
+* is returned unchanged.
 */
 function redactCiLogTokens(text) {
-	let out = text;
-	for (const { re, replacement } of CI_LOG_TOKEN_PATTERNS) out = out.replace(re, replacement);
-	return out.replace(DOTTED_RUN, maskJwtsInRun);
+	return scrub(text, OPTIONS);
 }
 
 //#endregion
@@ -4859,20 +4999,20 @@ const TRAILING_JOINER = /(?:,|\band|\bSee|\bsee|→)$/;
 */
 function splitEvidence(rest) {
 	let cut = rest.length;
-	let scan = rest.trimEnd();
-	if (scan.endsWith(".")) scan = scan.slice(0, -1).trimEnd();
+	let scan$1 = rest.trimEnd();
+	if (scan$1.endsWith(".")) scan$1 = scan$1.slice(0, -1).trimEnd();
 	let found = false;
 	for (;;) {
-		const link = TRAILING_LINK.exec(scan);
+		const link = TRAILING_LINK.exec(scan$1);
 		if (!link || !isInertEvidenceLabel(link[1], link[2])) break;
 		found = true;
-		scan = scan.slice(0, link.index).trimEnd();
-		cut = scan.length;
+		scan$1 = scan$1.slice(0, link.index).trimEnd();
+		cut = scan$1.length;
 		for (;;) {
-			const joiner = TRAILING_JOINER.exec(scan);
+			const joiner = TRAILING_JOINER.exec(scan$1);
 			if (!joiner) break;
-			scan = scan.slice(0, joiner.index).trimEnd();
-			cut = scan.length;
+			scan$1 = scan$1.slice(0, joiner.index).trimEnd();
+			cut = scan$1.length;
 		}
 	}
 	if (!found) return {
@@ -5891,9 +6031,9 @@ const SUSPENDED_PROBE_TAG = formatRuleTag({
 * otherwise the reason says why not.
 */
 function readUntaggedRule(head, own, contentIndent) {
-	const scan = parseRuleTags(`${head}${appendRuleTag(own, PROBE_TAG, " ".repeat(contentIndent))}\n`);
-	const block = scan.blocks.find((b) => b.key === PROBE_KEY);
-	if (scan.malformed.length > 0 || !block || block.title === null) return { reason: scan.malformed[0]?.reason ?? "not a rule block" };
+	const scan$1 = parseRuleTags(`${head}${appendRuleTag(own, PROBE_TAG, " ".repeat(contentIndent))}\n`);
+	const block = scan$1.blocks.find((b) => b.key === PROBE_KEY);
+	if (scan$1.malformed.length > 0 || !block || block.title === null) return { reason: scan$1.malformed[0]?.reason ?? "not a rule block" };
 	return {
 		title: block.title,
 		body: block.body ?? ""

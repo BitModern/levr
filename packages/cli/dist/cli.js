@@ -4,7 +4,7 @@ import { COMPLETION_SHELLS } from "./completionHandler-CQMdpN_f.js";
 import { COVERAGE_DEFAULT_EXCLUDES } from "./coverage-defaults-SDxhaaeS.js";
 import "./gate-op-CwdeSCdh.js";
 import { gatesInspectCommand } from "./inspect-BWJwwaaR.js";
-import { gatesWaitCommand } from "./wait-6akxerq2.js";
+import { gatesWaitCommand } from "./wait-RY_XQNCM.js";
 import { buildApplication, buildCommand, buildRouteMap, proposeCompletions, run, text_en } from "@stricli/core";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
@@ -709,7 +709,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesBindingsExportHandler } = await import("./bindingsHandler-CuwcOaKT.js");
+		const { gatesBindingsExportHandler } = await import("./bindingsHandler-IiAIuMhT.js");
 		return gatesBindingsExportHandler;
 	}
 });
@@ -796,7 +796,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { gatesBindingsImportHandler } = await import("./bindingsHandler-CuwcOaKT.js");
+		const { gatesBindingsImportHandler } = await import("./bindingsHandler-IiAIuMhT.js");
 		return gatesBindingsImportHandler;
 	}
 });
@@ -814,8 +814,8 @@ async function gatesCiRunHandler(flags, opJson) {
 		this.process.exitCode = 1;
 		return;
 	}
-	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-C9M2SDqJ.js");
-	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-DkrkuXTp.js");
+	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-C4oH0K7W.js");
+	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-CDuCoAoD.js");
 	let op;
 	try {
 		op = parseCiOp(raw);
@@ -835,7 +835,7 @@ async function gatesCiRunHandler(flags, opJson) {
 			background: true
 		});
 		out(describeOutcome(outcome));
-		const { outcomeFails } = await import("./wait-rwYs_Y1D.js");
+		const { outcomeFails } = await import("./wait-DjfxYKGd.js");
 		this.process.exitCode = outcomeFails(outcome) ? 1 : 0;
 	} catch (error) {
 		if (!(error instanceof CiWorkflowError)) throw error;
@@ -1210,7 +1210,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesRunHandler } = await import("./runHandler-C9M2SDqJ.js");
+		const { gatesRunHandler } = await import("./runHandler-C4oH0K7W.js");
 		return gatesRunHandler;
 	}
 });
@@ -1291,7 +1291,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesSetupHandler } = await import("./setupHandler-CtdPYbk2.js");
+		const { gatesSetupHandler } = await import("./setupHandler-CCkmeU-Q.js");
 		return gatesSetupHandler;
 	}
 });
@@ -1301,8 +1301,8 @@ Examples:
 async function gatesStatusHandler(flags, issue) {
 	if (flags.verbose) this.logger.setVerbose(true);
 	const out = (s) => this.process.stdout.write(`${s}\n`);
-	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-C9M2SDqJ.js");
-	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-DkrkuXTp.js");
+	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-C4oH0K7W.js");
+	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-CDuCoAoD.js");
 	const session = await openGateSession.call(this, flags["workspace-id"]);
 	if (!session) return;
 	const resolved = await resolveIssueRef.call(this, issue, session.workspaceId);
@@ -1316,7 +1316,7 @@ async function gatesStatusHandler(flags, issue) {
 			out(`${gate.gate_name ?? gate.link_id}: ${gate.status}`);
 		}
 		const outcomes = await checkIssueCiGates(deps, resolved.issueId, void 0, /* @__PURE__ */ new Map(), 1);
-		const { outcomeFails } = await import("./wait-rwYs_Y1D.js");
+		const { outcomeFails } = await import("./wait-DjfxYKGd.js");
 		this.process.exitCode = outcomes.some(outcomeFails) ? 1 : 0;
 	} catch (error) {
 		if (!(error instanceof CiWorkflowError)) throw error;
@@ -1638,7 +1638,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { rulesCheckHandler } = await import("./checkHandler-D4Jdx3LP.js");
+		const { rulesCheckHandler } = await import("./checkHandler-ZaEaXhDa.js");
 		return rulesCheckHandler;
 	}
 });
@@ -1716,7 +1716,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { rulesImportHandler } = await import("./importHandler-Dy_LPmVj.js");
+		const { rulesImportHandler } = await import("./importHandler-DFreUkGx.js");
 		return rulesImportHandler;
 	}
 });
@@ -1795,14 +1795,14 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { rulesWriteHandler } = await import("./writeHandler-C1Z-VJkC.js");
+		const { rulesWriteHandler } = await import("./writeHandler-DwuVphuU.js");
 		return rulesWriteHandler;
 	}
 });
 
 //#endregion
 //#region package.json
-var version = "0.13.7";
+var version = "0.13.8";
 
 //#endregion
 //#region src/app.ts
@@ -2042,7 +2042,7 @@ else if (argv.length === 0 && shouldRunOnboarding({
 	stdinIsTTY: process.stdin.isTTY,
 	stdoutIsTTY: process.stdout.isTTY
 })) {
-	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-4DdJvLJ1.js");
+	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-1sxGtozy.js");
 	process.exitCode = await runOnboarding(await liveOnboardingDeps(process));
 } else {
 	let savedExitCode;

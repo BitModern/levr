@@ -1,5 +1,5 @@
 import { connect } from "./connect-CL8WooSZ.js";
-import { appendRuleTag, compareRuleBlock, computeRuleContentHash, formatRuleBlock, formatRuleItemText, formatRuleTag, parseRuleTags, scanListItems, shortRuleHash } from "./dist-Ccgwc9IQ.js";
+import { appendRuleTag, compareRuleBlock, computeRuleContentHash, formatRuleBlock, formatRuleItemText, formatRuleTag, parseRuleTags, scanListItems, shortRuleHash } from "./dist-5OGWYjko.js";
 import { createRulesApi, createRulesGitAtRoot, headingsOf, sectionName, sectionRange } from "./section-range-BfbPcvHo.js";
 import * as path$1 from "node:path";
 import { readFile, rename, unlink, writeFile } from "node:fs/promises";
