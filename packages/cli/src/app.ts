@@ -6,6 +6,8 @@ import { logoutCommand } from './commands/auth/logout.js';
 import { statusCommand } from './commands/auth/status.js';
 import { pushCommand } from './commands/push.js';
 import { importCommand } from './commands/import.js';
+import { exportCommand } from './commands/export.js';
+import { googleConnectCommand } from './commands/google/connect.js';
 import { listCommand } from './commands/workspace/list.js';
 import { selectCommand } from './commands/workspace/select.js';
 import { currentCommand } from './commands/workspace/current.js';
@@ -94,6 +96,16 @@ const resultRoutes = buildRouteMap({
   },
 });
 
+// internal D8 (DD26): the per-user Google connection Sheets transfers use.
+const googleRoutes = buildRouteMap({
+  routes: {
+    connect: googleConnectCommand,
+  },
+  docs: {
+    brief: 'Connect Google for Sheets imports and exports',
+  },
+});
+
 // internal D9: rule tags in md files, checked against and written from Levr.
 const rulesRoutes = buildRouteMap({
   routes: {
@@ -124,6 +136,9 @@ const routes = buildRouteMap({
     gates: gatesRoutes,
     push: pushCommand,
     import: importCommand,
+    // internal D8: streamed export of tests, issues, runs and data sets.
+    export: exportCommand,
+    google: googleRoutes,
     attach: attachCommand,
     result: resultRoutes,
     rules: rulesRoutes,

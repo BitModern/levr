@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 import { buildContext } from "./context-DM60OOvm.js";
 import { COMPLETION_SHELLS } from "./completionHandler-CQMdpN_f.js";
-import { COVERAGE_DEFAULT_EXCLUDES } from "./coverage-defaults-SDxhaaeS.js";
-import "./gate-op-CwdeSCdh.js";
-import { gatesInspectCommand } from "./inspect-BWJwwaaR.js";
-import { gatesWaitCommand } from "./wait-DF3xDC6M.js";
-import { version } from "./package-DR3Kw8dH.js";
+import { DEFAULT_TRANSFER_LIMITS, TABULAR_FORMATS, TRANSFER_ENTITIES } from "./formats-D15iz7OJ.js";
+import { COVERAGE_DEFAULT_EXCLUDES } from "./coverage-defaults-CqNyOzFe.js";
+import "./gate-op-Dq1Xue2z.js";
+import { gatesInspectCommand } from "./inspect-B-QcJVcR.js";
+import { gatesWaitCommand } from "./wait-Bm02Kj14.js";
+import { version } from "./package-C5lrVaGT.js";
 import { buildApplication, buildCommand, buildRouteMap, proposeCompletions, run, text_en } from "@stricli/core";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
@@ -184,7 +185,7 @@ Examples:
 		aliases: { y: "yes" }
 	},
 	loader: async () => {
-		const { mcpAddHandler } = await import("./addHandler-CCxqijRH.js");
+		const { mcpAddHandler } = await import("./addHandler-DfqfwU4M.js");
 		return mcpAddHandler;
 	}
 });
@@ -253,7 +254,7 @@ Examples:
 		aliases: { d: "device-code" }
 	},
 	loader: async () => {
-		const { loginHandler } = await import("./loginHandler-BMY22Kxd.js");
+		const { loginHandler } = await import("./loginHandler-DZkCPT_6.js");
 		return loginHandler;
 	}
 });
@@ -297,7 +298,7 @@ Examples:
 		aliases: { d: "device-code" }
 	},
 	loader: async () => {
-		const { signupHandler } = await import("./loginHandler-BMY22Kxd.js");
+		const { signupHandler } = await import("./loginHandler-DZkCPT_6.js");
 		return signupHandler;
 	}
 });
@@ -316,7 +317,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { logoutHandler } = await import("./logoutHandler-DF0N3R1e.js");
+		const { logoutHandler } = await import("./logoutHandler-DCkxT3y-.js");
 		return logoutHandler;
 	}
 });
@@ -336,7 +337,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { statusHandler } = await import("./statusHandler-aJo6KcVM.js");
+		const { statusHandler } = await import("./statusHandler-CwfAaeT1.js");
 		return statusHandler;
 	}
 });
@@ -465,39 +466,62 @@ levr attach --manifest or later uploads.`
 		}
 	},
 	loader: async () => {
-		const { pushHandler } = await import("./pushHandler-D67kyOqX.js");
+		const { pushHandler } = await import("./pushHandler-DQ5o1r4C.js");
 		return pushHandler;
 	}
 });
 
 //#endregion
 //#region src/commands/import.ts
+/** A positive whole number, or the flag is refused (never NaN into a clamp). */
+function parseBatchSize(raw) {
+	const n = Number(raw);
+	if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1) throw new SyntaxError(`--batch-size must be a whole number of rows, got "${raw}"`);
+	return n;
+}
 const importCommand = buildCommand({
 	docs: {
-		brief: "Import test cases from CSV, Excel, JSON, or Google Sheets",
-		fullDescription: `Two-phase test-case import: preview proposes a column mapping to the
-Levr test-case schema (exact/fuzzy matching with an LLM assist), you review
-and adjust it, then commit writes folders, tests, steps, and preconditions.
+		brief: "Import tests, issues, runs or data sets from csv, xlsx, json, ndjson, jsonl, yaml, a bundle (.zip) or Google Sheets",
+		fullDescription: `Reads the file on this machine and streams it to Levr in batches through an
+import session, so there is no size limit: the browser's ${DEFAULT_TRANSFER_LIMITS.import_max_rows}-row /
+${Math.round(DEFAULT_TRANSFER_LIMITS.import_max_bytes / (1024 * 1024))} MB limit applies only to the web app.
 
-Interactive mode (default in a terminal) walks unmapped and low-confidence
-columns with a picker. For scripts/CI use --yes and/or --map.
+Levr proposes a column mapping from the headers and a sample of rows. Confirm
+it interactively, or pin it with --map, --mapping-file, --value-map or --yes.
+Known vendor exports (Testmo, Levr) are detected from their headers.
+A mapping file (YAML or JSON) holds only what that cannot work out:
 
-Required-field rule: a column must map to test_name or the commit is
-rejected — interactive mode will ask; non-interactive runs exit 1.
+  columns: { Severity: test_priority, Internal ID: ~ }
+  values:  { test_priority: { Blocker: Highest } }
+  options: { encoding: windows-1251, key_column: Case ID }
+Rows are matched to existing items (id, identifier, linked Jira/GitHub key,
+a key recorded by an earlier import of the same --source, then name) and
+updated or created; an ambiguous match is skipped and reported, never guessed.
+
+--dry-run plans every batch and writes nothing. An interrupted import is
+continued with --resume <session_id> on the same file (any --batch-size).
+A .zip bundle (from levr export --attachments bundle) uploads its attachments
+(not on --dry-run, which uploads nothing).
+
+Exit codes: 0 imported (or dry run finished); 1 failed or refused; 2 a
+committed import finished but some rows failed or were skipped, or a bundle
+attachment was not uploaded.
 
 Examples:
-  levr import ./testrail-export.csv --team-key ENG
-  levr import ./cases.xlsx --team-key ENG --map "Title=test_name"
-  levr import --sheets-url "https://docs.google.com/spreadsheets/d/..." --team-key ENG --yes
-  levr import ./cases.csv --team-id <uuid> --save-mapping mapping.json
-  levr import ./cases.csv --team-id <uuid> --mapping-file mapping.json --yes   # CI replay`
+  levr import ./cases.csv --team-key ENG
+  levr import ./issues.ndjson --entity issue --team-key ENG --source jira:ENG --dry-run
+  levr import ./results.csv --entity run --team-key QA --run TR-12
+  levr import ./rows.csv --entity data_set --data-set-name "Login matrix" --key-column case_id
+  levr import ./cases.zip --team-key ENG --yes
+  levr import ./big.csv --team-key ENG --resume <session_id>
+  levr import --sheets-url "https://docs.google.com/spreadsheets/d/..." --team-key ENG --yes`
 	},
 	parameters: {
 		positional: {
 			kind: "tuple",
 			parameters: [{
 				parse: String,
-				brief: "Path to the source file (.csv, .xlsx, .json)",
+				brief: "Path to the source file (.csv, .xlsx, .json, .ndjson, .jsonl, .yaml, .yml or a .zip bundle)",
 				placeholder: "file",
 				optional: true
 			}]
@@ -513,38 +537,40 @@ Examples:
 			"team-id": {
 				kind: "parsed",
 				parse: String,
-				brief: "Team doing the import, by UUID. Optional: use --team-key instead, or omit both when the workspace has one team",
+				brief: "Team imported into (tests, issues, runs), by UUID. Optional: use --team-key, or omit both when the workspace has one team",
 				placeholder: "uuid",
 				optional: true
 			},
 			"team-key": {
 				kind: "parsed",
 				parse: String,
-				brief: "Team doing the import, by key (e.g. ENG). Case-insensitive. Alternative to --team-id",
+				brief: "Team imported into, by key (e.g. ENG). Case-insensitive. Alternative to --team-id",
 				placeholder: "key",
 				optional: true
 			},
 			"sheets-url": {
 				kind: "parsed",
 				parse: String,
-				brief: "Public Google Sheets URL (instead of a file)",
+				brief: "A Google Sheets URL instead of a file (read by the server: a public link, or a private sheet through your Google connection)",
 				placeholder: "url",
 				optional: true
 			},
+			entity: {
+				kind: "enum",
+				values: TRANSFER_ENTITIES,
+				brief: "What the rows are",
+				default: "test"
+			},
 			format: {
 				kind: "enum",
-				values: [
-					"csv",
-					"xlsx",
-					"json"
-				],
-				brief: "Source format (auto-detected from the filename if omitted)",
+				values: TABULAR_FORMATS,
+				brief: "Source format (detected from the file name if omitted)",
 				optional: true
 			},
 			map: {
 				kind: "parsed",
 				parse: String,
-				brief: "Column override (repeatable): \"Column=target_field\", \"Column=\" to drop, or \"Column=labels:prefix\"",
+				brief: "Column override (repeatable): \"Column=target_field\", \"Column=\" to drop, or \"Column=labels:prefix\" (tests)",
 				placeholder: "pair",
 				variadic: true,
 				optional: true
@@ -552,21 +578,97 @@ Examples:
 			"mapping-file": {
 				kind: "parsed",
 				parse: String,
-				brief: "JSON file with a saved confirmed mapping (from --save-mapping)",
+				brief: "A mapping file (.yaml/.yml or .json): column overrides, value maps and options (encoding, key_column, ...) auto-detection cannot work out. --map overrides it",
+				placeholder: "path",
+				optional: true
+			},
+			"value-map": {
+				kind: "parsed",
+				parse: String,
+				brief: "JSON file mapping file values to Levr values, e.g. {\"status\":{\"ok\":\"Passed\"},\"environment\":{\"stg\":\"Staging\"}}",
 				placeholder: "path",
 				optional: true
 			},
 			"save-mapping": {
 				kind: "parsed",
 				parse: String,
-				brief: "Write the confirmed mapping to this JSON file for CI replay",
+				brief: "Write a mapping file of what differs from the proposal (YAML for .yaml/.yml, else JSON), for --mapping-file",
 				placeholder: "path",
 				optional: true
+			},
+			"batch-size": {
+				kind: "parsed",
+				parse: parseBatchSize,
+				brief: "Rows per batch (default 500, at most 1000)",
+				placeholder: "n",
+				optional: true
+			},
+			"dry-run": {
+				kind: "boolean",
+				default: false,
+				brief: "Plan every row and print the totals, conflicts and linked-item writes; write nothing"
+			},
+			resume: {
+				kind: "parsed",
+				parse: String,
+				brief: "Continue an interrupted import session on the same file",
+				placeholder: "session_id",
+				optional: true
+			},
+			source: {
+				kind: "parsed",
+				parse: String,
+				brief: "The system the file came from, kind:scope (e.g. jira:ENG, github:org/repo, file:nightly); re-imports match by it",
+				placeholder: "kind:scope",
+				optional: true
+			},
+			"match-by-title": {
+				kind: "boolean",
+				default: false,
+				brief: "Issues: also match an existing issue by its exact title"
+			},
+			"key-column": {
+				kind: "parsed",
+				parse: String,
+				brief: "Data sets: the column whose value identifies each row",
+				placeholder: "column",
+				optional: true
+			},
+			run: {
+				kind: "parsed",
+				parse: String,
+				brief: "Runs: the run to update, by TR-n, key or UUID (a name creates or matches by name)",
+				placeholder: "run",
+				optional: true
+			},
+			"data-set": {
+				kind: "parsed",
+				parse: String,
+				brief: "Data sets: the data set to import into, by UUID",
+				placeholder: "uuid",
+				optional: true
+			},
+			"data-set-name": {
+				kind: "parsed",
+				parse: String,
+				brief: "Data sets: the data set to import into by name; a new one is created when none has it",
+				placeholder: "name",
+				optional: true
+			},
+			force: {
+				kind: "boolean",
+				default: false,
+				brief: "Apply rows over a newer edit in Levr (otherwise they are reported as conflicts)"
+			},
+			"confirm-vendor-writes": {
+				kind: "boolean",
+				default: false,
+				brief: "Accept the updates this import makes to linked Jira and GitHub items without asking"
 			},
 			yes: {
 				kind: "boolean",
 				default: false,
-				brief: "Accept the mapping without prompts (required for non-TTY runs)"
+				brief: "Accept the proposed mapping without prompts"
 			},
 			verbose: {
 				kind: "boolean",
@@ -578,6 +680,7 @@ Examples:
 			w: "workspace-id",
 			t: "team-id",
 			k: "team-key",
+			e: "entity",
 			f: "format",
 			m: "map",
 			y: "yes",
@@ -585,8 +688,210 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { importHandler } = await import("./importHandler-BN9knQOU.js");
+		const { importHandler } = await import("./importHandler-e25U_wF5.js");
 		return importHandler;
+	}
+});
+
+//#endregion
+//#region src/commands/export.ts
+const exportCommand = buildCommand({
+	docs: {
+		brief: "Export tests, issues, runs or data sets to csv, xlsx, json, ndjson, jsonl, yaml or Google Sheets",
+		fullDescription: `Streams the export to a file with no row limit (the web app's export cap does
+not apply). The file is written to <out>.partial and renamed to <out> only
+when the export ends cleanly; a failed export deletes the partial file and
+exits 1, and is re-run (there is no resume). --out - writes to stdout.
+
+Select with --ids, --filter (JSON, the get_issues filter grammar for issues),
+or the shortcuts --team-key, --project, --run and --data-set, which add to
+the filter. For issues, --filter '{}' exports every issue you can see that is
+not archived. To filter issues by label ids, use label_id ("$in:<uuid>,<uuid>"):
+label also matches label names, so a label named like an id would match too.
+initiative_id selects issues put in an initiative directly ($eq, $not, $null,
+$in); an issue in the initiative only through its project needs project_id.
+--sheets-new or --sheets-url writes to Google Sheets through your
+Google connection in the Levr web app (run \`levr google connect\` first).
+
+Examples:
+  levr export --entity issue --team-key ENG --out issues.csv
+  levr export --entity issue --filter '{"priority":"$in:1,2"}' --include-descendants --out p1.ndjson
+  levr export --entity test --ids 01a0…,01a1… --attachments bundle --out tests.zip
+  levr export --entity run --run TR-12 --out run.xlsx
+  levr export --entity data_set --data-set <uuid> --format json --out -
+  levr export --entity issue --team-key ENG --sheets-new --sheets-title "ENG issues"`
+	},
+	parameters: {
+		positional: {
+			kind: "tuple",
+			parameters: []
+		},
+		flags: {
+			"workspace-id": {
+				kind: "parsed",
+				parse: String,
+				brief: "Workspace ID: needed with a login token and several workspaces; a personal access token is bound to its own",
+				placeholder: "uuid",
+				optional: true
+			},
+			entity: {
+				kind: "enum",
+				values: TRANSFER_ENTITIES,
+				brief: "What to export",
+				default: "test"
+			},
+			format: {
+				kind: "enum",
+				values: TABULAR_FORMATS,
+				brief: "Output format (inferred from the --out extension; csv when it cannot be)",
+				optional: true
+			},
+			out: {
+				kind: "parsed",
+				parse: String,
+				brief: "Where to write the file; - for stdout",
+				placeholder: "path",
+				optional: true
+			},
+			"sheets-new": {
+				kind: "boolean",
+				default: false,
+				brief: "Export to a new Google spreadsheet in your Drive"
+			},
+			"sheets-title": {
+				kind: "parsed",
+				parse: String,
+				brief: "The title of the --sheets-new spreadsheet",
+				placeholder: "title",
+				optional: true
+			},
+			"sheets-url": {
+				kind: "parsed",
+				parse: String,
+				brief: "Export into a new tab of this Google spreadsheet (one you picked or created with Levr)",
+				placeholder: "url",
+				optional: true
+			},
+			ids: {
+				kind: "parsed",
+				parse: String,
+				brief: "Comma-separated ids (UUIDs) to export",
+				placeholder: "id,id,…",
+				optional: true
+			},
+			filter: {
+				kind: "parsed",
+				parse: String,
+				brief: "A JSON filter, e.g. {\"team_id\":\"<uuid>\",\"priority\":\"$in:1,2\"} (unknown fields are refused)",
+				placeholder: "json",
+				optional: true
+			},
+			"team-id": {
+				kind: "parsed",
+				parse: String,
+				brief: "Only this team (tests, issues, runs), by UUID",
+				placeholder: "uuid",
+				optional: true
+			},
+			"team-key": {
+				kind: "parsed",
+				parse: String,
+				brief: "Only this team (tests, issues, runs), by key (e.g. ENG)",
+				placeholder: "key",
+				optional: true
+			},
+			project: {
+				kind: "parsed",
+				parse: String,
+				brief: "Only this project (issues, runs), by UUID",
+				placeholder: "uuid",
+				optional: true
+			},
+			run: {
+				kind: "parsed",
+				parse: String,
+				brief: "Runs: the run to export, by UUID or TR-n",
+				placeholder: "run",
+				optional: true
+			},
+			"data-set": {
+				kind: "parsed",
+				parse: String,
+				brief: "Data sets: the data set to export, by UUID",
+				placeholder: "uuid",
+				optional: true
+			},
+			"include-descendants": {
+				kind: "boolean",
+				default: false,
+				brief: "Issues: also export each selected issue's sub-issues"
+			},
+			"no-attachments": {
+				kind: "boolean",
+				default: false,
+				brief: "Tests and issues: leave the attachment column blank"
+			},
+			attachments: {
+				kind: "enum",
+				values: ["bundle", "urls"],
+				brief: "Tests and issues: bundle = a .zip with every attachment; urls = signed links (valid 1 hour) in the file",
+				optional: true
+			},
+			verbose: {
+				kind: "boolean",
+				default: false,
+				brief: "Show detailed output"
+			}
+		},
+		aliases: {
+			w: "workspace-id",
+			e: "entity",
+			f: "format",
+			o: "out",
+			k: "team-key",
+			v: "verbose"
+		}
+	},
+	loader: async () => {
+		const { exportHandler } = await import("./exportHandler-B4rtehUf.js");
+		return exportHandler;
+	}
+});
+
+//#endregion
+//#region src/commands/google/connect.ts
+/**
+* `levr google connect` (ENG-5783 D8, DD26): opens the Levr web app's
+* Settings → Google Sheets page for the current workspace, where you connect
+* your Google account. The CLI itself never talks to Google.
+*/
+const googleConnectCommand = buildCommand({
+	docs: {
+		brief: "Connect your Google account for Sheets imports and exports",
+		fullDescription: `Opens the Levr web app's Settings → Google Sheets page for the current
+workspace in your browser. Connect (or reconnect) Google there; levr import
+--sheets-url and levr export --sheets-new / --sheets-url then use that
+connection. The CLI never asks for or stores a Google credential.
+
+If the browser does not open, the page's URL is printed instead.
+
+Examples:
+  levr google connect
+  levr google connect --workspace-id <uuid>`
+	},
+	parameters: {
+		flags: { "workspace-id": {
+			kind: "parsed",
+			parse: String,
+			brief: "Workspace ID: needed with a login token and several workspaces",
+			placeholder: "uuid",
+			optional: true
+		} },
+		aliases: { w: "workspace-id" }
+	},
+	loader: async () => {
+		const { googleConnectHandler } = await import("./connectHandler-DrqjawEs.js");
+		return googleConnectHandler;
 	}
 });
 
@@ -606,7 +911,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { listHandler } = await import("./listHandler-ebhUqjzo.js");
+		const { listHandler } = await import("./listHandler-BV1bSDO7.js");
 		return listHandler;
 	}
 });
@@ -644,7 +949,7 @@ Examples:
 		flags: {}
 	},
 	loader: async () => {
-		const { selectHandler } = await import("./selectHandler-MN2sLxqP.js");
+		const { selectHandler } = await import("./selectHandler-BXTPjMBd.js");
 		return selectHandler;
 	}
 });
@@ -661,7 +966,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { currentHandler } = await import("./currentHandler-DL3Cj8w2.js");
+		const { currentHandler } = await import("./currentHandler-CE08AbfZ.js");
 		return currentHandler;
 	}
 });
@@ -710,7 +1015,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesBindingsExportHandler } = await import("./bindingsHandler-Kl90Gcpp.js");
+		const { gatesBindingsExportHandler } = await import("./bindingsHandler-BbCXLubr.js");
 		return gatesBindingsExportHandler;
 	}
 });
@@ -797,7 +1102,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { gatesBindingsImportHandler } = await import("./bindingsHandler-Kl90Gcpp.js");
+		const { gatesBindingsImportHandler } = await import("./bindingsHandler-BbCXLubr.js");
 		return gatesBindingsImportHandler;
 	}
 });
@@ -815,8 +1120,8 @@ async function gatesCiRunHandler(flags, opJson) {
 		this.process.exitCode = 1;
 		return;
 	}
-	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-B4scBFoI.js");
-	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-aef0oK2F.js");
+	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-DnV6AZjw.js");
+	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-dpbhD92Q.js");
 	let op;
 	try {
 		op = parseCiOp(raw);
@@ -836,7 +1141,7 @@ async function gatesCiRunHandler(flags, opJson) {
 			background: true
 		});
 		out(describeOutcome(outcome));
-		const { outcomeFails } = await import("./wait-B9NKGeAS.js");
+		const { outcomeFails } = await import("./wait-DUUjjgQX.js");
 		this.process.exitCode = outcomeFails(outcome) ? 1 : 0;
 	} catch (error) {
 		if (!(error instanceof CiWorkflowError)) throw error;
@@ -972,7 +1277,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { gatesChangedCoverageHandler } = await import("./changedCoverageHandler-C6XkNzeZ.js");
+		const { gatesChangedCoverageHandler } = await import("./changedCoverageHandler-yKJmLa2f.js");
 		return gatesChangedCoverageHandler;
 	}
 });
@@ -1040,7 +1345,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { gatesDependencyAuditHandler } = await import("./dependencyAuditHandler-CIWAWJBX.js");
+		const { gatesDependencyAuditHandler } = await import("./dependencyAuditHandler-CpsgAgHJ.js");
 		return gatesDependencyAuditHandler;
 	}
 });
@@ -1098,7 +1403,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { gatesRefsHandler } = await import("./refsHandler-CZS7bgOa.js");
+		const { gatesRefsHandler } = await import("./refsHandler-DPLQ-Weh.js");
 		return gatesRefsHandler;
 	}
 });
@@ -1211,7 +1516,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesRunHandler } = await import("./runHandler-B4scBFoI.js");
+		const { gatesRunHandler } = await import("./runHandler-DnV6AZjw.js");
 		return gatesRunHandler;
 	}
 });
@@ -1292,7 +1597,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesSetupHandler } = await import("./setupHandler--Pcc8ADP.js");
+		const { gatesSetupHandler } = await import("./setupHandler-D-SzTdZL.js");
 		return gatesSetupHandler;
 	}
 });
@@ -1302,8 +1607,8 @@ Examples:
 async function gatesStatusHandler(flags, issue) {
 	if (flags.verbose) this.logger.setVerbose(true);
 	const out = (s) => this.process.stdout.write(`${s}\n`);
-	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-B4scBFoI.js");
-	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-aef0oK2F.js");
+	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-DnV6AZjw.js");
+	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-dpbhD92Q.js");
 	const session = await openGateSession.call(this, flags["workspace-id"]);
 	if (!session) return;
 	const resolved = await resolveIssueRef.call(this, issue, session.workspaceId);
@@ -1317,7 +1622,7 @@ async function gatesStatusHandler(flags, issue) {
 			out(`${gate.gate_name ?? gate.link_id}: ${gate.status}`);
 		}
 		const outcomes = await checkIssueCiGates(deps, resolved.issueId, void 0, /* @__PURE__ */ new Map(), 1);
-		const { outcomeFails } = await import("./wait-B9NKGeAS.js");
+		const { outcomeFails } = await import("./wait-DUUjjgQX.js");
 		this.process.exitCode = outcomes.some(outcomeFails) ? 1 : 0;
 	} catch (error) {
 		if (!(error instanceof CiWorkflowError)) throw error;
@@ -1482,7 +1787,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { attachHandler } = await import("./attachHandler-C0EYK-Cy.js");
+		const { attachHandler } = await import("./attachHandler-CiiRAxUv.js");
 		return attachHandler;
 	}
 });
@@ -1558,7 +1863,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { resultAppendHandler } = await import("./appendHandler-BK7m0EZB.js");
+		const { resultAppendHandler } = await import("./appendHandler-BZjpUJWV.js");
 		return resultAppendHandler;
 	}
 });
@@ -1639,7 +1944,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { rulesCheckHandler } = await import("./checkHandler-DGIToEET.js");
+		const { rulesCheckHandler } = await import("./checkHandler-7Hfk_FiW.js");
 		return rulesCheckHandler;
 	}
 });
@@ -1717,7 +2022,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { rulesImportHandler } = await import("./importHandler-DWDzUlDR.js");
+		const { rulesImportHandler } = await import("./importHandler-BXWQ4JgH.js");
 		return rulesImportHandler;
 	}
 });
@@ -1796,7 +2101,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { rulesWriteHandler } = await import("./writeHandler-DZRV6GqB.js");
+		const { rulesWriteHandler } = await import("./writeHandler-ZraU9Up-.js");
 		return rulesWriteHandler;
 	}
 });
@@ -1845,6 +2150,10 @@ const resultRoutes = buildRouteMap({
 	routes: { append: resultAppendCommand },
 	docs: { brief: "Work with execution results" }
 });
+const googleRoutes = buildRouteMap({
+	routes: { connect: googleConnectCommand },
+	docs: { brief: "Connect Google for Sheets imports and exports" }
+});
 const rulesRoutes = buildRouteMap({
 	routes: {
 		check: rulesCheckCommand,
@@ -1864,6 +2173,8 @@ const routes = buildRouteMap({
 		gates: gatesRoutes,
 		push: pushCommand,
 		import: importCommand,
+		export: exportCommand,
+		google: googleRoutes,
 		attach: attachCommand,
 		result: resultRoutes,
 		rules: rulesRoutes,
@@ -2039,7 +2350,7 @@ else if (argv.length === 0 && shouldRunOnboarding({
 	stdinIsTTY: process.stdin.isTTY,
 	stdoutIsTTY: process.stdout.isTTY
 })) {
-	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-C0wNJXy7.js");
+	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-DCATcuJU.js");
 	process.exitCode = await runOnboarding(await liveOnboardingDeps(process));
 } else {
 	let savedExitCode;

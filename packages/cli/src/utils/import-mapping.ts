@@ -1,104 +1,44 @@
 /**
- * Pure mapping-review helpers for `levr import` (internal) — separated
- * from the handler so the override/required logic is unit-testable
- * without a TTY.
- */
-import type { PreviewImportResponseDto } from '@levr-one/sdk';
-
-export type MappingEntry = PreviewImportResponseDto['proposed_mapping'][number];
-
-export type ImportTarget = NonNullable<MappingEntry['targetProperty']>;
-
-/**
- * Every import target the CLI will accept for `--map`.
+ * Pure column-mapping helpers for `levr import` (internal; internal D8),
+ * separated from the handler so the override, saved-file and session-shape
+ * logic is unit-testable without a TTY.
  *
- * internal shipped a `teams` target on the server and in the web client, and
- * this list was left behind — so `levr import --map "Team=teams"` threw
- * "Invalid --map target" and team ownership was simply unreachable from the
- * CLI. Nothing caught it: this is the THIRD hand-maintained copy of the
- * target list (backend `IMPORT_TARGET_PROPERTIES`, client
- * `TEST_CASE_KNOWN_PROPERTIES`, here), and while the ELEMENT type is derived
- * from the SDK, TypeScript cannot see that an array literal omits a member of
- * a union — `ImportTarget[]` is satisfied by any subset, including `[]`.
- *
- * So the literal is `as const` and the exhaustiveness assertions below turn a
- * missing target into a COMPILE error naming it, rather than a runtime
- * rejection the user discovers. Adding a target server-side now breaks this
- * build until it is listed here.
- *
- * Caveat worth knowing: `@levr-one/sdk` resolves to `dist/`, so the union this
- * is checked against is only as fresh as the last SDK build. A regenerated
- * but unbuilt SDK delays detection to the next build — it does not restore
- * the old failure, where the omission was invisible indefinitely.
+ * A mapping is `file column → target key | null`, the shape
+ * `POST /v1/import/:entity/mapping-proposals` proposes and an import session
+ * takes. The valid target keys come from the server
+ * (`GET /v1/import/:entity/targets`), never from a list kept here.
  */
-const IMPORT_TARGET_LIST = [
-  'row_type',
-  'test_id',
-  'test_key',
-  'folder_id',
-  'folder_path',
-  'folder_name',
-  'test_name',
-  'test_description',
-  // internal D8.10 — the automation axes replace test_type and the
-  // is_automated boolean. MEMBERSHIP tracks TEST_CASE_KNOWN_PROPERTIES in the
-  // backend's test-case-column-mapper (order here is display order and differs);
-  // this list is what the CLI offers as override targets, so a target the
-  // server accepts but this list omits is unreachable from `levr import`.
-  'automation_status',
-  'automation_type',
-  'case_type_id',
-  'case_type_name',
-  'test_priority',
-  'estimate',
-  'assignee_email',
-  'labels',
-  'teams',
-  'attachment_filenames',
-  'data_set_names',
-  'sequence',
-  'item_id',
-  'method',
-  'expected_result',
-  'keyword',
-  'shared_step_id',
-  'shared_precondition_id',
-  'data_table',
-  'steps',
-  'preconditions',
-] as const;
 
-export const IMPORT_TARGETS: readonly ImportTarget[] = IMPORT_TARGET_LIST;
+import {
+  MappingFileError,
+  mappingFileColumnOverrides,
+  mergeMappingFileValues,
+  parseMappingFile,
+} from '@levr/shared';
+import type { MappingFile, MappingFileOptions } from '@levr/shared';
+import { resolveEncodingLabel } from '@levr/tabular/read';
 
-/**
- * Compile-time drift guards. `Assert<T>` only accepts `never`, so each alias
- * below fails to compile — naming the offending target in the error — when
- * the two sets diverge in either direction.
- */
-type Assert<T extends never> = T;
+export type ColumnMapping = Record<string, string | null>;
 
-/** A target the SDK knows about that this list omits. The internal failure. */
-type _NoMissingTargets = Assert<
-  Exclude<ImportTarget, (typeof IMPORT_TARGET_LIST)[number]>
->;
+export interface MapOverride {
+  column: string;
+  target: string | null;
+  /** `labels:prefix`: each value becomes the label `prefix:value` (tests). */
+  labelPrefix?: string;
+}
 
-/** A target listed here that the SDK no longer has — a removal left behind. */
-type _NoUnknownTargets = Assert<
-  Exclude<(typeof IMPORT_TARGET_LIST)[number], ImportTarget>
->;
-
-export const REQUIRED_TARGETS: ImportTarget[] = ['test_name'];
+/** One field an import maps onto (the server's TargetSchema field). */
+export interface MappingTarget {
+  key: string;
+  required?: boolean;
+  prefix?: boolean;
+}
 
 /**
  * Parse a --map value: "Source Column=target", "Source Column=" (drop),
- * or "Source Column=labels:prefix" (import-as-labels: each value becomes
- * the label "prefix:value", preserving the column's provenance).
+ * or "Source Column=labels:prefix" (import-as-labels).
  */
-export function parseMapFlag(pair: string): {
-  column: string;
-  target: ImportTarget | null;
-  labelPrefix?: string;
-} {
+export function parseMapFlag(pair: string): MapOverride {
   const separator = pair.indexOf('=');
   if (separator <= 0) {
     throw new Error(
@@ -117,55 +57,358 @@ export function parseMapFlag(pair: string): {
     }
     return { column, target: 'labels', labelPrefix };
   }
-  const target = IMPORT_TARGETS.find((t) => t === raw);
-  if (!target) {
-    throw new Error(
-      `Invalid --map target "${raw}". Valid targets: ${IMPORT_TARGETS.join(', ')} (labels also accepts "labels:prefix")`,
-    );
-  }
-  return { column, target };
+  return { column, target: raw };
 }
 
-/** Apply overrides (from --map / --mapping-file) onto the proposed mapping. */
-export function applyOverrides(
-  mapping: MappingEntry[],
-  overrides: Array<{
-    column: string;
-    target: ImportTarget | null;
-    labelPrefix?: string;
-  }>,
-): MappingEntry[] {
-  const result = mapping.map((entry) => ({ ...entry }));
-  for (const override of overrides) {
-    const entry = result.find((m) => m.originalName === override.column);
-    if (!entry) {
+/** True when `target` is a field key, or a prefix field's `key:rest` / `key.rest`. */
+export function isKnownTarget(
+  target: string,
+  fields: readonly MappingTarget[],
+): boolean {
+  return fields.some(
+    (f) =>
+      f.key === target ||
+      (f.prefix === true &&
+        (target.startsWith(`${f.key}:`) || target.startsWith(`${f.key}.`))),
+  );
+}
+
+/** Refuse an override whose target the entity does not have. */
+export function assertKnownTargets(
+  overrides: readonly MapOverride[],
+  fields: readonly MappingTarget[],
+): void {
+  if (fields.length === 0) return;
+  for (const o of overrides) {
+    if (o.target !== null && !isKnownTarget(o.target, fields)) {
       throw new Error(
-        `--map column "${override.column}" not found in the file. Columns: ${result
-          .map((m) => m.originalName)
-          .join(', ')}`,
+        `Invalid --map target "${o.target}". Valid targets: ${fields.map((f) => f.key).join(', ')}.`,
       );
     }
-    entry.targetProperty = override.target;
-    // 'manual' = user-asserted (--map/--mapping-file), distinct from the
-    // mapper's automatic 'exact' tier — same convention as the client UI.
-    entry.matchType = override.target ? 'manual' : 'unmapped';
-    entry.confidence = override.target ? 1 : 0;
-    entry.labelPrefix = override.labelPrefix;
+  }
+}
+
+/** Apply overrides (--map, --mapping-file) onto the proposed mapping. */
+export function applyOverrides(
+  mapping: ColumnMapping,
+  overrides: readonly MapOverride[],
+): ColumnMapping {
+  const result: ColumnMapping = { ...mapping };
+  for (const override of overrides) {
+    if (!Object.prototype.hasOwnProperty.call(result, override.column)) {
+      throw new Error(
+        `--map column "${override.column}" not found in the file. Columns: ${Object.keys(
+          result,
+        ).join(', ')}`,
+      );
+    }
+    result[override.column] = override.target;
   }
   return result;
 }
 
-/** Required targets not covered by any mapped column. */
-export function missingRequired(mapping: MappingEntry[]): ImportTarget[] {
-  const covered = new Set(mapping.map((m) => m.targetProperty).filter(Boolean));
-  return REQUIRED_TARGETS.filter((t) => !covered.has(t));
+/** The label prefixes the overrides carry, by column. */
+export function labelPrefixesOf(
+  overrides: readonly MapOverride[],
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const o of overrides) {
+    if (o.labelPrefix) out[o.column] = o.labelPrefix;
+    else delete out[o.column];
+  }
+  return out;
 }
 
-/** Columns worth walking interactively: unmapped, or LLM guesses < 0.7. */
-export function columnsNeedingReview(mapping: MappingEntry[]): MappingEntry[] {
-  return mapping.filter(
-    (m) =>
-      m.targetProperty === null ||
-      (m.matchType === 'llm' && m.confidence < 0.7),
+/** Required targets no column covers. */
+export function missingRequired(
+  mapping: ColumnMapping,
+  fields: readonly MappingTarget[],
+): string[] {
+  const covered = new Set(Object.values(mapping).filter(Boolean));
+  return fields
+    .filter((f) => f.required && !covered.has(f.key))
+    .map((f) => f.key);
+}
+
+/** A mapping file written by --save-mapping (column AND value mapping). */
+export interface SavedMapping {
+  mapping: ColumnMapping;
+  value_map: Record<string, unknown> | null;
+  label_prefixes?: Record<string, string>;
+}
+
+/**
+ * Read a --mapping-file: the current `{ mapping, value_map }` object, or the
+ * run-1 array of `{ column, target }` (column mapping only).
+ */
+export function readSavedMapping(text: string): {
+  overrides: MapOverride[];
+  value_map: Record<string, unknown> | null;
+} {
+  const parsed: unknown = JSON.parse(text);
+  if (Array.isArray(parsed)) {
+    return {
+      overrides: parsed.map((entry) => {
+        const e = entry as {
+          column?: unknown;
+          target?: unknown;
+          labelPrefix?: unknown;
+        };
+        if (typeof e.column !== 'string') {
+          throw new Error('Invalid mapping file: every entry needs a column.');
+        }
+        return {
+          column: e.column,
+          target: typeof e.target === 'string' ? e.target : null,
+          ...(typeof e.labelPrefix === 'string'
+            ? { labelPrefix: e.labelPrefix }
+            : {}),
+        };
+      }),
+      value_map: null,
+    };
+  }
+  if (parsed === null || typeof parsed !== 'object') {
+    throw new Error('Invalid mapping file: expected a JSON object or array.');
+  }
+  const saved = parsed as Partial<SavedMapping>;
+  const mapping = saved.mapping ?? {};
+  const prefixes = saved.label_prefixes ?? {};
+  return {
+    overrides: Object.entries(mapping).map(([column, target]) => ({
+      column,
+      target: typeof target === 'string' ? target : null,
+      ...(prefixes[column] ? { labelPrefix: prefixes[column] } : {}),
+    })),
+    value_map:
+      saved.value_map && typeof saved.value_map === 'object'
+        ? saved.value_map
+        : null,
+  };
+}
+
+/** The --save-mapping file body. */
+export function serializeMapping(saved: SavedMapping): string {
+  return `${JSON.stringify(saved, null, 2)}\n`;
+}
+
+/**
+ * The mapping an import session takes. A test import with `labels:prefix`
+ * columns is sent in the test adapter's column-list form, which carries the
+ * prefix; every other mapping is sent as the plain record.
+ */
+export function sessionMapping(
+  entity: string,
+  mapping: ColumnMapping,
+  labelPrefixes: Record<string, string>,
+): Record<string, unknown> {
+  if (entity !== 'test' || Object.keys(labelPrefixes).length === 0) {
+    return { ...mapping };
+  }
+  return {
+    columns: Object.entries(mapping).map(([originalName, target]) => ({
+      originalName,
+      targetProperty: target,
+      matchType: target ? 'manual' : 'unmapped',
+      confidence: target ? 1 : 0,
+      ...(labelPrefixes[originalName]
+        ? { labelPrefix: labelPrefixes[originalName] }
+        : {}),
+    })),
+  };
+}
+
+/**
+ * A --value-map file: `{ <field>: { <file value>: <name or id> } }`, e.g.
+ * `{ "status": { "ok": "Passed" }, "environment": { "stg": "Staging" } }`.
+ */
+export function parseValueMap(text: string): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(text);
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(
+      'Invalid --value-map file: expected { "<field>": { "<file value>": "<name or id>" } }.',
+    );
+  }
+  for (const [field, values] of Object.entries(parsed)) {
+    if (
+      values === null ||
+      typeof values !== 'object' ||
+      Array.isArray(values)
+    ) {
+      throw new Error(
+        `Invalid --value-map file: "${field}" must map file values to names or ids.`,
+      );
+    }
+  }
+  return parsed as Record<string, unknown>;
+}
+
+// ---------------------------------------------------------------------------
+// The mapping file (internal): `@levr/shared` mappingFileSchema, as YAML or
+// JSON. Only what auto-detection cannot work out: column overrides, value
+// maps and file options.
+// ---------------------------------------------------------------------------
+
+/** A --mapping-file, read and validated. */
+export interface LoadedMappingFile {
+  /** Column overrides, applied under --map (which wins). */
+  overrides: MapOverride[];
+  value_map: Record<string, unknown> | null;
+  /** The file's options (`{}` for the legacy --save-mapping JSON). */
+  options: MappingFileOptions;
+  /** The validated file as written (null for a legacy one): sent as-is
+   *  as `mapping_file` where the server reads the file (a Google Sheet). */
+  file: MappingFile | null;
+}
+
+/** True for a .yaml / .yml path. */
+export function isYamlPath(path: string): boolean {
+  return /\.ya?ml$/i.test(path);
+}
+
+/**
+ * The legacy forms `--save-mapping` wrote before the mapping file: the
+ * run-1 array of `{ column, target }`, or `{ mapping, value_map,
+ * label_prefixes? }`. Recognised only when none of the mapping file's own
+ * keys is present, so a typo in a new file is never read as a legacy one.
+ */
+function isLegacySavedMapping(parsed: unknown): boolean {
+  if (Array.isArray(parsed)) return true;
+  if (parsed === null || typeof parsed !== 'object') return false;
+  const keys = Object.keys(parsed);
+  return (
+    keys.includes('mapping') &&
+    keys.every((k) => ['mapping', 'value_map', 'label_prefixes'].includes(k))
   );
+}
+
+/**
+ * Parse and validate a --mapping-file. `.yaml` / `.yml` is YAML (the core
+ * schema: `~` is null, no dates); anything else is JSON. Strict: an unknown
+ * key anywhere, or an encoding the readers do not know, throws with every
+ * problem listed.
+ */
+export async function loadMappingFile(
+  path: string,
+  text: string,
+): Promise<LoadedMappingFile> {
+  let parsed: unknown;
+  try {
+    if (isYamlPath(path)) {
+      const { load, CORE_SCHEMA } = await import('js-yaml');
+      parsed = load(text, { schema: CORE_SCHEMA, filename: path });
+    } else {
+      parsed = JSON.parse(text);
+    }
+  } catch (err) {
+    throw new Error(
+      `Cannot read the mapping file ${path}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  if (!isYamlPath(path) && isLegacySavedMapping(parsed)) {
+    const legacy = readSavedMapping(text);
+    return {
+      overrides: legacy.overrides,
+      value_map: legacy.value_map,
+      options: {},
+      file: null,
+    };
+  }
+  let file: MappingFile;
+  try {
+    file = parseMappingFile(parsed, { resolveEncoding: resolveEncodingLabel });
+  } catch (err) {
+    if (err instanceof MappingFileError) {
+      throw new Error(`${path}: ${err.message}`);
+    }
+    throw err;
+  }
+  const overrides: MapOverride[] = mappingFileColumnOverrides(file);
+  // The parent-suite option names a column: it maps to the test import's
+  // parent-folder target unless `columns` says otherwise.
+  const parent = file.options?.parent_suite_column;
+  if (parent && !overrides.some((o) => o.column === parent)) {
+    overrides.push({ column: parent, target: PARENT_FOLDER_TARGET });
+  }
+  return {
+    overrides,
+    value_map: mergeMappingFileValues(file, null),
+    options: file.options ?? {},
+    file,
+  };
+}
+
+/** The test import target a `parent_suite_column` maps to. */
+export const PARENT_FOLDER_TARGET = 'folder_parent';
+
+/**
+ * Drop the mapping-file overrides whose column the file being imported does
+ * not have (a mapping file is reusable across one tool's exports), naming
+ * them. --map overrides are never dropped: `applyOverrides` refuses those.
+ */
+export function presentOverrides(
+  mapping: ColumnMapping,
+  overrides: readonly MapOverride[],
+): { overrides: MapOverride[]; absent: string[] } {
+  const present: MapOverride[] = [];
+  const absent: string[] = [];
+  for (const o of overrides) {
+    if (Object.prototype.hasOwnProperty.call(mapping, o.column))
+      present.push(o);
+    else absent.push(o.column);
+  }
+  return { overrides: present, absent };
+}
+
+/**
+ * The mapping file --save-mapping writes: only what differs from the
+ * server's proposal (the columns the user or a mapping file changed), the
+ * value map, and the options in force. Re-importing with it reproduces the
+ * confirmed mapping.
+ */
+export function buildMappingFile(input: {
+  proposal: ColumnMapping;
+  confirmed: ColumnMapping;
+  labelPrefixes: Record<string, string>;
+  valueMap: Record<string, unknown> | null;
+  options: MappingFileOptions;
+}): MappingFile {
+  const columns: Record<string, string | null> = {};
+  for (const [column, target] of Object.entries(input.confirmed)) {
+    const prefix = input.labelPrefixes[column];
+    const wanted = prefix ? `labels:${prefix}` : target;
+    if (prefix || (input.proposal[column] ?? null) !== target) {
+      columns[column] = wanted;
+    }
+  }
+  const values: Record<string, Record<string, string>> = {};
+  for (const [field, map] of Object.entries(input.valueMap ?? {})) {
+    if (map === null || typeof map !== 'object' || Array.isArray(map)) continue;
+    const entries = Object.entries(map as Record<string, unknown>).filter(
+      (e): e is [string, string] => typeof e[1] === 'string',
+    );
+    if (entries.length > 0) values[field] = Object.fromEntries(entries);
+  }
+  return {
+    ...(Object.keys(columns).length > 0 ? { columns } : {}),
+    ...(Object.keys(values).length > 0 ? { values } : {}),
+    ...(Object.keys(input.options).length > 0
+      ? { options: input.options }
+      : {}),
+  };
+}
+
+/** The --save-mapping body: YAML for a .yaml / .yml path, else JSON. */
+export async function serializeMappingFile(
+  file: MappingFile,
+  path: string,
+): Promise<string> {
+  if (isYamlPath(path)) {
+    const { dump } = await import('js-yaml');
+    return dump(file, {
+      schema: (await import('js-yaml')).CORE_SCHEMA,
+      lineWidth: -1,
+    });
+  }
+  return `${JSON.stringify(file, null, 2)}\n`;
 }

@@ -14,5 +14,7 @@ export * from './issue-gate-verification/index.js';
 export * from './repository-ref/index.js';
 export * from './repository-ref-catalog/index.js';
 export * from './run-api/index.js';
+export * from './tabular-transfer/index.js';
 export * from './team/index.js';
 export * from './test-case-import/index.js';
+export * from './transfer-session/index.js';

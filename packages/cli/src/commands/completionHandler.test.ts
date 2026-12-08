@@ -17,6 +17,8 @@ import {
   isCompletionShell,
   COMPLETION_SHELLS,
 } from './completionHandler.js';
+import { proposeCompletionLines } from '../completion.js';
+import { buildContext } from '../context.js';
 
 /**
  * Sources the generated bash script in a real bash process, drives
@@ -298,5 +300,45 @@ describe('bash completion script (executed)', () => {
       'ARG:levr',
       'ARG:au',
     ]);
+  });
+});
+
+describe('levr __complete lists the transfer commands (internal D8)', () => {
+  const ctx = buildContext(process);
+
+  it('offers import, export and google at the top level', async () => {
+    const lines = await proposeCompletionLines(
+      ['__complete', 'levr'],
+      'levr ',
+      ctx,
+    );
+    expect(lines).toEqual(
+      expect.arrayContaining(['import', 'export', 'google']),
+    );
+  });
+
+  it('offers connect under google', async () => {
+    const lines = await proposeCompletionLines(
+      ['__complete', 'levr', 'google'],
+      'levr google ',
+      ctx,
+    );
+    expect(lines).toEqual(expect.arrayContaining(['connect']));
+  });
+
+  it('offers the export flags', async () => {
+    const lines = await proposeCompletionLines(
+      ['__complete', 'levr', 'export', '--'],
+      'levr export --',
+      ctx,
+    );
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        '--entity',
+        '--out',
+        '--filter',
+        '--include-descendants',
+      ]),
+    );
   });
 });
