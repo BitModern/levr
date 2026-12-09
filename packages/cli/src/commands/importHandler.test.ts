@@ -50,6 +50,7 @@ import {
   clampBatchSize,
   columnsOfSessionMapping,
   csvReadOptions,
+  formatTotals,
   importHandler,
   testStartDetector,
   runOption,
@@ -987,6 +988,96 @@ describe('importHandler (internal D8)', () => {
     expect(warnings.join('\n')).toMatch(/split across batches/);
   });
 
+  const zephyrXml = (tests: string) =>
+    `<project><projectKey>SA</projectKey><testCases>${tests}</testCases></project>`;
+
+  it('F-017: a .zip holding test.xml imports its tests, as the web import does', async () => {
+    const path = await bundleWith({
+      'test.xml': zephyrXml(
+        '<testCase key="SA-T1"><name>One</name></testCase>',
+      ),
+      'manifest.json': '{}',
+    });
+    mapAs({ Key: 'test_key', Name: 'test_name' });
+    const { c, errors } = ctx();
+    await importHandler.call(c, flags(), path);
+    expect(errors).toEqual([]);
+    expect(c.process.exitCode).toBe(0);
+    expect(vi.mocked(openSession).mock.calls[0]![1]).toMatchObject({
+      format: 'zip',
+    });
+    expect(sent()[0]!.rows[0]).toMatchObject({ Key: 'SA-T1', Name: 'One' });
+  });
+
+  it('F-018: XML for any entity but tests is refused before mapping, with the server message', async () => {
+    const file = join(dir, 'export.xml');
+    writeFileSync(file, zephyrXml(''));
+    const plain = ctx();
+    await importHandler.call(plain.c, flags({ entity: 'issue' }), file);
+    expect(plain.c.process.exitCode).toBe(1);
+    expect(plain.errors).toEqual([
+      'Could not parse xml file "export.xml": an XML file can be imported only as tests (a Zephyr Scale test case export), not as issues.',
+    ]);
+    const forced = ctx();
+    const csv = csvFile('data.csv', 1);
+    await importHandler.call(
+      forced.c,
+      flags({ entity: 'data_set', format: 'xml' }),
+      csv,
+    );
+    expect(forced.errors[0]).toMatch(/not as data sets\.$/);
+    const zipped = ctx();
+    const path = await bundleWith({ 'issue.xml': zephyrXml('') });
+    await importHandler.call(zipped.c, flags({ entity: 'issue' }), path);
+    expect(zipped.errors[0]).toMatch(/xml file "issue\.xml".*not as issues\.$/);
+    expect(vi.mocked(proposeMapping)).not.toHaveBeenCalled();
+    expect(vi.mocked(openSession)).not.toHaveBeenCalled();
+  });
+
+  it('F-016: an XML test whose row is over the batch limit fails before any session opens, naming the test', async () => {
+    const mib = 'x'.repeat(1024 * 1024);
+    const rows = Array.from(
+      { length: 8 },
+      () =>
+        `<testDataRow><testDataColumns><testData index="0"><name>v</name><value>${mib}</value></testData></testDataColumns></testDataRow>`,
+    ).join('');
+    const file = join(dir, 'big.xml');
+    writeFileSync(
+      file,
+      zephyrXml(
+        `<testCase key="SA-T1"><name>Small</name></testCase><testCase key="SA-T2"><name>Huge</name><testDataWrapper>${rows}</testDataWrapper></testCase>`,
+      ),
+    );
+    mapAs({ Key: 'test_key', Name: 'test_name' });
+    const { c, errors } = ctx();
+    await importHandler.call(c, flags(), file);
+    expect(c.process.exitCode).toBe(1);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/^ROW_TOO_LARGE: test SA-T2 \(row 2\)/);
+    expect(errors[0]).toContain('7 MiB');
+    expect(vi.mocked(openSession)).not.toHaveBeenCalled();
+    expect(vi.mocked(sendBatch)).not.toHaveBeenCalled();
+  });
+
+  it('F-016: any other file never sends a row over the batch limit', async () => {
+    const file = writeCsv('wide.csv', [
+      'name,body',
+      'small,a',
+      `big,${'y'.repeat(7 * 1024 * 1024 + 1)}`,
+    ]);
+    mapAs({ name: 'test_name', body: 'test_description' });
+    const { c, errors } = ctx();
+    await importHandler.call(c, flags(), file);
+    expect(c.process.exitCode).toBe(1);
+    expect(errors[0]).toMatch(/^ROW_TOO_LARGE: row 2 is 7\.0 MiB/);
+    // The small row before it was never sent in an oversized request.
+    for (const [, , batch] of vi.mocked(sendBatch).mock.calls) {
+      expect(Buffer.byteLength(JSON.stringify(batch.rows))).toBeLessThan(
+        7 * 1024 * 1024,
+      );
+    }
+  });
+
   it('F-014: --dry-run on a bundle uploads nothing and sends the rows unchanged', async () => {
     const path = await bundleWith({
       'test.csv': 'name,attachment_filenames\none,attachments/a/shot.png\n',
@@ -1136,6 +1227,17 @@ describe('importHandler (internal D8)', () => {
     const dry = ctx();
     await importHandler.call(dry.c, flags({ 'dry-run': true }), file);
     expect(dry.c.process.exitCode).toBe(0);
+  });
+});
+
+describe('formatTotals', () => {
+  it('internal F-031: folders that hold no test are listed apart from created, only when there are some', () => {
+    expect(formatTotals({ created: 6, folders_created: 1 }, 'test')).toBe(
+      'created 6 / updated 0 / unchanged 0 / conflict 0 / ambiguous 0 / skipped 0 / folders_created 1',
+    );
+    expect(formatTotals({ created: 6 }, 'test')).not.toContain(
+      'folders_created',
+    );
   });
 });
 

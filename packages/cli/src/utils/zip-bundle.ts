@@ -39,8 +39,8 @@ import { posix, win32 } from 'node:path';
 import { Readable, pipeline as pipelineCb } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createInflateRaw } from 'node:zlib';
-import { detectFormatFromName } from '@levr/tabular/formats';
-import type { TabularFileFormat } from '@levr/tabular/formats';
+import { detectImportFormatFromName } from '@levr/tabular/formats';
+import type { TabularImportFileFormat } from '@levr/tabular/formats';
 
 /** The server's per-file attachment cap (50 MB). */
 export const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
@@ -98,7 +98,7 @@ export interface OpenedBundle {
   path: string;
   /** Every file entry (no directories), by path. */
   entries: Map<string, BundleEntry>;
-  dataFile: BundleEntry & { format: TabularFileFormat };
+  dataFile: BundleEntry & { format: TabularImportFileFormat };
   /** Attachment entries (`attachments/…`), by path. */
   attachments: Map<string, BundleEntry>;
   /** False when the bundle has no manifest.json: it may be incomplete. */
@@ -283,7 +283,10 @@ export async function listBundleEntries(
   }
 }
 
-/** Open a bundle and find its data file (`<entity>.<ext>`, else the one data file). */
+/**
+ * Open a bundle and find its data file (`<entity>.<ext>`, else the one data
+ * file), of any import format: `.xml` included (F-017).
+ */
 export async function openBundle(
   zipPath: string,
   entity: string,
@@ -291,7 +294,8 @@ export async function openBundle(
   const list = await listBundleEntries(zipPath);
   const entries = new Map(list.map((e) => [e.path, e]));
   const attachments = new Map<string, BundleEntry>();
-  const candidates: Array<BundleEntry & { format: TabularFileFormat }> = [];
+  const candidates: Array<BundleEntry & { format: TabularImportFileFormat }> =
+    [];
   let manifest = false;
   for (const entry of list) {
     if (entry.path === BUNDLE_MANIFEST_NAME) {
@@ -299,7 +303,9 @@ export async function openBundle(
     } else if (entry.path.startsWith(BUNDLE_ATTACHMENTS_DIR)) {
       attachments.set(entry.path, entry);
     } else {
-      const format = detectFormatFromName(entry.path);
+      // The IMPORT formats, an XML export too, as the web import reads a
+      // bundle (F-017); the caller refuses XML for any entity but tests.
+      const format = detectImportFormatFromName(entry.path);
       if (format && format !== 'sheets') candidates.push({ ...entry, format });
     }
   }
@@ -310,7 +316,7 @@ export async function openBundle(
   if (pick.length === 0) {
     throw new BundleError(
       'NO_DATA_FILE',
-      `The bundle has no data file (${entity}.csv, .xlsx, .json, .ndjson, .jsonl or .yaml).`,
+      `The bundle has no data file (${entity}.csv, .xlsx, .json, .ndjson, .jsonl, .yaml or .xml).`,
     );
   }
   if (pick.length > 1) {

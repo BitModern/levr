@@ -115,6 +115,16 @@ describe('zip-bundle (internal D8, D7 bundle layout)', () => {
     });
   });
 
+  it('finds an .xml data file, as the web import does (F-017)', async () => {
+    const path = await write((z) => {
+      z.file('test.xml', '<project/>');
+      z.file('manifest.json', '{}');
+    });
+    const bundle = await openBundle(path, 'test');
+    expect(bundle.dataFile.path).toBe('test.xml');
+    expect(bundle.dataFile.format).toBe('xml');
+  });
+
   it('refuses a zip-slip entry before any row is read', async () => {
     const path = await write((z) => {
       z.file('test.csv', 'x\n');

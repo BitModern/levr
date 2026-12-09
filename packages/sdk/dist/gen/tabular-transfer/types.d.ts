@@ -4,7 +4,7 @@ export type TransferPreviewImportDto = {
   content?: string;
   sheets_url?: string;
   spreadsheet_id?: string;
-  format?: "csv" | "xlsx" | "json" | "ndjson" | "jsonl" | "yaml" | "sheets";
+  format?: "csv" | "xlsx" | "json" | "ndjson" | "jsonl" | "yaml" | "sheets" | "xml";
   file_name?: string;
   team_id?: string;
   data_set_id?: string;

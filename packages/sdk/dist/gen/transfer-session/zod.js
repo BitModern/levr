@@ -31,7 +31,7 @@ export const zOpenSessionDto = /* @__PURE__ */ z.object({
   dry_run: z.boolean(),
   dry_run_session_id: z.string().optional(),
   confirm_vendor_writes: z.boolean().optional(),
-  format: z.enum(["csv", "xlsx", "json", "ndjson", "jsonl", "yaml", "sheets", "zip"]),
+  format: z.enum(["csv", "xlsx", "json", "ndjson", "jsonl", "yaml", "sheets", "xml", "zip"]),
   file_name: z.string().max(255).optional(),
   source: z.string().max(600).optional(),
   source_sha256: z.string().optional(),

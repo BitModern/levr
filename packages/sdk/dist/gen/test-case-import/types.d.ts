@@ -12,7 +12,7 @@ export type PreviewImportResponseDto = {
   format: "csv" | "xlsx" | "json" | "ndjson" | "jsonl" | "yaml" | "sheets";
   proposed_mapping: Array<{
   originalName: string;
-  targetProperty: "row_type" | "test_id" | "test_key" | "folder_id" | "folder_path" | "folder_name" | "test_name" | "test_description" | "automation_status" | "automation_type" | "case_type_id" | "case_type_name" | "test_priority" | "estimate" | "assignee_email" | "labels" | "teams" | "attachment_filenames" | "data_set_names" | "sequence" | "item_id" | "method" | "expected_result" | "keyword" | "shared_step_id" | "shared_precondition_id" | "data_table" | "id" | "identifier" | "steps" | "preconditions" | "folder_parent" | "custom_field" | null;
+  targetProperty: "row_type" | "test_id" | "test_key" | "folder_id" | "folder_path" | "folder_name" | "test_name" | "test_description" | "automation_status" | "automation_type" | "case_type_id" | "case_type_name" | "test_priority" | "estimate" | "assignee_email" | "labels" | "teams" | "attachment_filenames" | "data_set_names" | "sequence" | "item_id" | "method" | "expected_result" | "keyword" | "shared_step_id" | "shared_precondition_id" | "data_table" | "id" | "identifier" | "steps" | "preconditions" | "folder_parent" | "custom_field" | "step_test_data" | "bdd_script" | "data_set_table" | "empty_folder" | null;
   matchType: "exact" | "prefix" | "fuzzy" | "llm" | "unmapped" | "manual" | "preset";
   confidence: number;
   fieldType?: "string" | "number" | "boolean" | "unknown";
@@ -27,7 +27,7 @@ export type PreviewImportResponseDto = {
   expires_at: unknown;
   advisories: Array<{
   column: string;
-  target: "row_type" | "test_id" | "test_key" | "folder_id" | "folder_path" | "folder_name" | "test_name" | "test_description" | "automation_status" | "automation_type" | "case_type_id" | "case_type_name" | "test_priority" | "estimate" | "assignee_email" | "labels" | "teams" | "attachment_filenames" | "data_set_names" | "sequence" | "item_id" | "method" | "expected_result" | "keyword" | "shared_step_id" | "shared_precondition_id" | "data_table" | "id" | "identifier" | "steps" | "preconditions" | "folder_parent" | "custom_field";
+  target: "row_type" | "test_id" | "test_key" | "folder_id" | "folder_path" | "folder_name" | "test_name" | "test_description" | "automation_status" | "automation_type" | "case_type_id" | "case_type_name" | "test_priority" | "estimate" | "assignee_email" | "labels" | "teams" | "attachment_filenames" | "data_set_names" | "sequence" | "item_id" | "method" | "expected_result" | "keyword" | "shared_step_id" | "shared_precondition_id" | "data_table" | "id" | "identifier" | "steps" | "preconditions" | "folder_parent" | "custom_field" | "step_test_data" | "bdd_script" | "data_set_table" | "empty_folder";
   message: string;
   count: number;
   values: Array<{
@@ -53,7 +53,7 @@ export type CommitImportDto = {
   token: string;
   confirmed_mapping?: Array<{
   originalName: string;
-  targetProperty: "row_type" | "test_id" | "test_key" | "folder_id" | "folder_path" | "folder_name" | "test_name" | "test_description" | "automation_status" | "automation_type" | "case_type_id" | "case_type_name" | "test_priority" | "estimate" | "assignee_email" | "labels" | "teams" | "attachment_filenames" | "data_set_names" | "sequence" | "item_id" | "method" | "expected_result" | "keyword" | "shared_step_id" | "shared_precondition_id" | "data_table" | "id" | "identifier" | "steps" | "preconditions" | "folder_parent" | "custom_field" | null;
+  targetProperty: "row_type" | "test_id" | "test_key" | "folder_id" | "folder_path" | "folder_name" | "test_name" | "test_description" | "automation_status" | "automation_type" | "case_type_id" | "case_type_name" | "test_priority" | "estimate" | "assignee_email" | "labels" | "teams" | "attachment_filenames" | "data_set_names" | "sequence" | "item_id" | "method" | "expected_result" | "keyword" | "shared_step_id" | "shared_precondition_id" | "data_table" | "id" | "identifier" | "steps" | "preconditions" | "folder_parent" | "custom_field" | "step_test_data" | "bdd_script" | "data_set_table" | "empty_folder" | null;
   matchType: "exact" | "prefix" | "fuzzy" | "llm" | "unmapped" | "manual" | "preset";
   confidence: number;
   fieldType?: "string" | "number" | "boolean" | "unknown";

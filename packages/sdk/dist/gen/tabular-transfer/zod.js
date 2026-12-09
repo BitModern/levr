@@ -7,7 +7,7 @@ export const zTransferPreviewImportDto = /* @__PURE__ */ z.object({
   content: z.string().optional(),
   sheets_url: z.string().max(2048).optional(),
   spreadsheet_id: z.string().max(2048).optional(),
-  format: z.enum(["csv", "xlsx", "json", "ndjson", "jsonl", "yaml", "sheets"]).optional(),
+  format: z.enum(["csv", "xlsx", "json", "ndjson", "jsonl", "yaml", "sheets", "xml"]).optional(),
   file_name: z.string().max(255).optional(),
   team_id: z.string().optional(),
   data_set_id: z.string().optional(),

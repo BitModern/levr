@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 import { buildContext } from "./context-DM60OOvm.js";
 import { COMPLETION_SHELLS } from "./completionHandler-CQMdpN_f.js";
-import { DEFAULT_TRANSFER_LIMITS, TABULAR_FORMATS, TRANSFER_ENTITIES } from "./formats-D15iz7OJ.js";
+import { DEFAULT_TRANSFER_LIMITS, TABULAR_FORMATS, TABULAR_IMPORT_FORMATS, TRANSFER_ENTITIES } from "./formats-v_VTIIlk.js";
 import { COVERAGE_DEFAULT_EXCLUDES } from "./coverage-defaults-CqNyOzFe.js";
 import "./gate-op-Dq1Xue2z.js";
 import { gatesInspectCommand } from "./inspect-B-QcJVcR.js";
-import { gatesWaitCommand } from "./wait-Bm02Kj14.js";
-import { version } from "./package-C5lrVaGT.js";
+import { gatesWaitCommand } from "./wait-BwdLPpR3.js";
+import { version } from "./package-HsBR0qFd.js";
 import { buildApplication, buildCommand, buildRouteMap, proposeCompletions, run, text_en } from "@stricli/core";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
@@ -185,7 +185,7 @@ Examples:
 		aliases: { y: "yes" }
 	},
 	loader: async () => {
-		const { mcpAddHandler } = await import("./addHandler-DfqfwU4M.js");
+		const { mcpAddHandler } = await import("./addHandler-J_fZubiN.js");
 		return mcpAddHandler;
 	}
 });
@@ -254,7 +254,7 @@ Examples:
 		aliases: { d: "device-code" }
 	},
 	loader: async () => {
-		const { loginHandler } = await import("./loginHandler-DZkCPT_6.js");
+		const { loginHandler } = await import("./loginHandler-CV2i_Gg1.js");
 		return loginHandler;
 	}
 });
@@ -298,7 +298,7 @@ Examples:
 		aliases: { d: "device-code" }
 	},
 	loader: async () => {
-		const { signupHandler } = await import("./loginHandler-DZkCPT_6.js");
+		const { signupHandler } = await import("./loginHandler-CV2i_Gg1.js");
 		return signupHandler;
 	}
 });
@@ -337,7 +337,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { statusHandler } = await import("./statusHandler-CwfAaeT1.js");
+		const { statusHandler } = await import("./statusHandler-C6lCeURT.js");
 		return statusHandler;
 	}
 });
@@ -466,7 +466,7 @@ levr attach --manifest or later uploads.`
 		}
 	},
 	loader: async () => {
-		const { pushHandler } = await import("./pushHandler-DQ5o1r4C.js");
+		const { pushHandler } = await import("./pushHandler-DczsGqub.js");
 		return pushHandler;
 	}
 });
@@ -481,14 +481,16 @@ function parseBatchSize(raw) {
 }
 const importCommand = buildCommand({
 	docs: {
-		brief: "Import tests, issues, runs or data sets from csv, xlsx, json, ndjson, jsonl, yaml, a bundle (.zip) or Google Sheets",
+		brief: "Import tests, issues, runs or data sets from csv, xlsx, json, ndjson, jsonl, yaml, a bundle (.zip), Google Sheets or (tests only) a Zephyr Scale xml export",
 		fullDescription: `Reads the file on this machine and streams it to Levr in batches through an
 import session, so there is no size limit: the browser's ${DEFAULT_TRANSFER_LIMITS.import_max_rows}-row /
 ${Math.round(DEFAULT_TRANSFER_LIMITS.import_max_bytes / (1024 * 1024))} MB limit applies only to the web app.
 
 Levr proposes a column mapping from the headers and a sample of rows. Confirm
 it interactively, or pin it with --map, --mapping-file, --value-map or --yes.
-Known vendor exports (Testmo, Levr) are detected from their headers.
+Known vendor exports (Testmo, Levr, Zephyr Scale) are detected from their headers.
+A Zephyr Scale XML export (.xml, tests only) is read whole, so it is limited
+to 64 MiB; split a larger export, or export Excel or CSV instead.
 A mapping file (YAML or JSON) holds only what that cannot work out:
 
   columns: { Severity: test_priority, Internal ID: ~ }
@@ -509,6 +511,7 @@ attachment was not uploaded.
 
 Examples:
   levr import ./cases.csv --team-key ENG
+  levr import ./zephyr-export.xml --team-key ENG
   levr import ./issues.ndjson --entity issue --team-key ENG --source jira:ENG --dry-run
   levr import ./results.csv --entity run --team-key QA --run TR-12
   levr import ./rows.csv --entity data_set --data-set-name "Login matrix" --key-column case_id
@@ -563,7 +566,7 @@ Examples:
 			},
 			format: {
 				kind: "enum",
-				values: TABULAR_FORMATS,
+				values: TABULAR_IMPORT_FORMATS,
 				brief: "Source format (detected from the file name if omitted)",
 				optional: true
 			},
@@ -688,7 +691,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { importHandler } = await import("./importHandler-e25U_wF5.js");
+		const { importHandler } = await import("./importHandler-B1wh7qX9.js");
 		return importHandler;
 	}
 });
@@ -853,7 +856,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { exportHandler } = await import("./exportHandler-B4rtehUf.js");
+		const { exportHandler } = await import("./exportHandler-DuJC2o-V.js");
 		return exportHandler;
 	}
 });
@@ -890,7 +893,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { googleConnectHandler } = await import("./connectHandler-DrqjawEs.js");
+		const { googleConnectHandler } = await import("./connectHandler-DujXAqna.js");
 		return googleConnectHandler;
 	}
 });
@@ -911,7 +914,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { listHandler } = await import("./listHandler-BV1bSDO7.js");
+		const { listHandler } = await import("./listHandler-B7XLaH9i.js");
 		return listHandler;
 	}
 });
@@ -949,7 +952,7 @@ Examples:
 		flags: {}
 	},
 	loader: async () => {
-		const { selectHandler } = await import("./selectHandler-BXTPjMBd.js");
+		const { selectHandler } = await import("./selectHandler-C7yDtBXZ.js");
 		return selectHandler;
 	}
 });
@@ -1015,7 +1018,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesBindingsExportHandler } = await import("./bindingsHandler-BbCXLubr.js");
+		const { gatesBindingsExportHandler } = await import("./bindingsHandler-0Uai6fkz.js");
 		return gatesBindingsExportHandler;
 	}
 });
@@ -1102,7 +1105,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { gatesBindingsImportHandler } = await import("./bindingsHandler-BbCXLubr.js");
+		const { gatesBindingsImportHandler } = await import("./bindingsHandler-0Uai6fkz.js");
 		return gatesBindingsImportHandler;
 	}
 });
@@ -1120,8 +1123,8 @@ async function gatesCiRunHandler(flags, opJson) {
 		this.process.exitCode = 1;
 		return;
 	}
-	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-DnV6AZjw.js");
-	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-dpbhD92Q.js");
+	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-DN-pvz9S.js");
+	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-Dh1vxSql.js");
 	let op;
 	try {
 		op = parseCiOp(raw);
@@ -1141,7 +1144,7 @@ async function gatesCiRunHandler(flags, opJson) {
 			background: true
 		});
 		out(describeOutcome(outcome));
-		const { outcomeFails } = await import("./wait-DUUjjgQX.js");
+		const { outcomeFails } = await import("./wait-fXToTuOK.js");
 		this.process.exitCode = outcomeFails(outcome) ? 1 : 0;
 	} catch (error) {
 		if (!(error instanceof CiWorkflowError)) throw error;
@@ -1516,7 +1519,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesRunHandler } = await import("./runHandler-DnV6AZjw.js");
+		const { gatesRunHandler } = await import("./runHandler-DN-pvz9S.js");
 		return gatesRunHandler;
 	}
 });
@@ -1597,7 +1600,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesSetupHandler } = await import("./setupHandler-D-SzTdZL.js");
+		const { gatesSetupHandler } = await import("./setupHandler-C5wQarTJ.js");
 		return gatesSetupHandler;
 	}
 });
@@ -1607,8 +1610,8 @@ Examples:
 async function gatesStatusHandler(flags, issue) {
 	if (flags.verbose) this.logger.setVerbose(true);
 	const out = (s) => this.process.stdout.write(`${s}\n`);
-	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-DnV6AZjw.js");
-	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-dpbhD92Q.js");
+	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-DN-pvz9S.js");
+	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-Dh1vxSql.js");
 	const session = await openGateSession.call(this, flags["workspace-id"]);
 	if (!session) return;
 	const resolved = await resolveIssueRef.call(this, issue, session.workspaceId);
@@ -1622,7 +1625,7 @@ async function gatesStatusHandler(flags, issue) {
 			out(`${gate.gate_name ?? gate.link_id}: ${gate.status}`);
 		}
 		const outcomes = await checkIssueCiGates(deps, resolved.issueId, void 0, /* @__PURE__ */ new Map(), 1);
-		const { outcomeFails } = await import("./wait-DUUjjgQX.js");
+		const { outcomeFails } = await import("./wait-fXToTuOK.js");
 		this.process.exitCode = outcomes.some(outcomeFails) ? 1 : 0;
 	} catch (error) {
 		if (!(error instanceof CiWorkflowError)) throw error;
@@ -1787,7 +1790,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { attachHandler } = await import("./attachHandler-CiiRAxUv.js");
+		const { attachHandler } = await import("./attachHandler-BqSWot46.js");
 		return attachHandler;
 	}
 });
@@ -1863,7 +1866,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { resultAppendHandler } = await import("./appendHandler-BZjpUJWV.js");
+		const { resultAppendHandler } = await import("./appendHandler-CrEJ9Fdh.js");
 		return resultAppendHandler;
 	}
 });
@@ -1944,7 +1947,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { rulesCheckHandler } = await import("./checkHandler-7Hfk_FiW.js");
+		const { rulesCheckHandler } = await import("./checkHandler-DDh0C660.js");
 		return rulesCheckHandler;
 	}
 });
@@ -2022,7 +2025,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { rulesImportHandler } = await import("./importHandler-BXWQ4JgH.js");
+		const { rulesImportHandler } = await import("./importHandler-CNeBznxC.js");
 		return rulesImportHandler;
 	}
 });
@@ -2101,7 +2104,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { rulesWriteHandler } = await import("./writeHandler-ZraU9Up-.js");
+		const { rulesWriteHandler } = await import("./writeHandler-Bc3bkswS.js");
 		return rulesWriteHandler;
 	}
 });
@@ -2350,7 +2353,7 @@ else if (argv.length === 0 && shouldRunOnboarding({
 	stdinIsTTY: process.stdin.isTTY,
 	stdoutIsTTY: process.stdout.isTTY
 })) {
-	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-DCATcuJU.js");
+	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-BGCz1wYe.js");
 	process.exitCode = await runOnboarding(await liveOnboardingDeps(process));
 } else {
 	let savedExitCode;

@@ -1,6 +1,6 @@
 {
   "name": "@levr-one/sdk",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "description": "TypeScript SDK for the Levr API",
   "type": "module",
   "sideEffects": false,

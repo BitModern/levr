@@ -28,7 +28,7 @@ export type OpenSessionDto = {
   dry_run: boolean;
   dry_run_session_id?: string;
   confirm_vendor_writes?: boolean;
-  format: "csv" | "xlsx" | "json" | "ndjson" | "jsonl" | "yaml" | "sheets" | "zip";
+  format: "csv" | "xlsx" | "json" | "ndjson" | "jsonl" | "yaml" | "sheets" | "xml" | "zip";
   file_name?: string;
   source?: string;
   source_sha256?: string;

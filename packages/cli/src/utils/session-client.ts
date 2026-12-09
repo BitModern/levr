@@ -35,7 +35,7 @@ import {
   transferSessionStatusV1,
 } from '@levr-one/sdk';
 import type {
-  TabularFileFormat,
+  TabularImportFileFormat,
   TransferEntity,
 } from '@levr/tabular/formats';
 import type { LocalContext } from '../context.js';
@@ -146,7 +146,7 @@ export interface OpenSessionBody {
   dry_run: boolean;
   dry_run_session_id?: string;
   confirm_vendor_writes?: boolean;
-  format: TabularFileFormat | 'zip';
+  format: TabularImportFileFormat | 'zip';
   file_name?: string;
   source?: string;
   /** A streaming sha256 of the file, computed before the first batch. */

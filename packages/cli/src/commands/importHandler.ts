@@ -20,7 +20,9 @@
  * row that STARTS a test (F-005): a LONG-layout test (a `test` row, then its
  * precondition and step rows) never straddles two batches, because the
  * server assembles each batch on its own. Only a test larger than the
- * server's cap (1,000 rows / 7 MiB) is split, with a warning.
+ * server's cap (1,000 rows / 7 MiB) is split, with a warning. One ROW over
+ * 7 MiB (a Zephyr XML test's data table) cannot be split: the import stops
+ * with ROW_TOO_LARGE, for an XML file before any session opens (F-016).
  *
  * --dry-run streams every batch to a dry-run session (commit: false) and
  * writes nothing, attachments included: a bundle's files are not uploaded.
@@ -41,9 +43,9 @@ import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import chalk from 'chalk';
 import { mergeValueMaps } from '@levr/shared';
-import { detectFormatFromName } from '@levr/tabular/formats';
+import { detectImportFormatFromName } from '@levr/tabular/formats';
 import type {
-  TabularFileFormat,
+  TabularImportFileFormat,
   TransferEntity,
 } from '@levr/tabular/formats';
 import {
@@ -118,6 +120,42 @@ export const MAX_BATCH_BYTES = 7 * 1024 * 1024;
 /** A committed import that finished with rows or attachments left out. */
 export const EXIT_PARTIAL = 2;
 
+/**
+ * One row whose JSON alone is over MAX_BATCH_BYTES (F-016): no batch can
+ * carry it, so the import stops instead of sending a request the server
+ * refuses. A Zephyr Scale XML test's whole data table is one row.
+ */
+export class RowTooLargeError extends Error {}
+
+/** The error for a row no batch can carry, naming its test and the limit. */
+export function rowTooLargeError(
+  row: Record<string, unknown>,
+  rowNumber: number,
+  bytes: number,
+): RowTooLargeError {
+  const key = ['Key', 'key', 'test_key']
+    .map((k) => row[k])
+    .find((v): v is string => typeof v === 'string' && v.trim() !== '');
+  const mib = (n: number) => `${(n / (1024 * 1024)).toFixed(1)} MiB`;
+  return new RowTooLargeError(
+    `ROW_TOO_LARGE: ${key ? `test ${key} (row ${rowNumber})` : `row ${rowNumber}`} is ${mib(bytes)} of data, more than the ${MAX_BATCH_BYTES / (1024 * 1024)} MiB one import batch can carry, so it cannot be imported. Make its test data table smaller (or split it across tests) in the source, export again, and re-run the import.`,
+  );
+}
+
+/**
+ * The message the server gives an XML file for an entity other than tests
+ * (backender `assertImportFormatFor`), so the CLI refuses it the same way
+ * before reading the file or asking for a mapping (F-018).
+ */
+export function xmlEntityError(
+  entity: TransferEntity,
+  fileName: string,
+): Error {
+  return new Error(
+    `Could not parse xml file "${fileName}": an XML file can be imported only as tests (a Zephyr Scale test case export), not as ${entity.replace(/_/g, ' ')}s.`,
+  );
+}
+
 /** Mapping proposals read this many sample rows. */
 const SAMPLE_ROWS = 50;
 
@@ -169,6 +207,10 @@ export function formatTotals(
     parts.push(`tests_created ${totals['tests_created'] ?? 0}`);
   if (entity === 'data_set' && (totals['rows_appended'] ?? 0) > 0) {
     parts.push(`rows_appended ${totals['rows_appended'] ?? 0}`);
+  }
+  // internal: folders a test import made that hold no test.
+  if ((totals['folders_created'] ?? 0) > 0) {
+    parts.push(`folders_created ${totals['folders_created'] ?? 0}`);
   }
   return parts.join(' / ');
 }
@@ -318,7 +360,7 @@ interface LocalSource {
   path: string;
   /** The tabular file the readers stream (the extracted data file for a bundle). */
   readPath: string;
-  format: TabularFileFormat;
+  format: TabularImportFileFormat;
   /** The format the session records (`zip` for a bundle). */
   sessionFormat: OpenSessionBody['format'];
   bundle: OpenedBundle | null;
@@ -515,6 +557,10 @@ async function openSource(
   const size = (await stat(file)).size;
   if (/\.zip$/i.test(file)) {
     const bundle = await openBundle(file, flags.entity);
+    // An XML data file is tests only, as for a plain file (F-017, F-018).
+    if (bundle.dataFile.format === 'xml' && flags.entity !== 'test') {
+      throw xmlEntityError(flags.entity, basename(bundle.dataFile.path));
+    }
     if (!bundle.manifest) {
       ctx.logger.warning(
         'BUNDLE_MANIFEST_MISSING: the bundle has no manifest.json, so it may be incomplete. Its rows are read as they are.',
@@ -540,11 +586,15 @@ async function openSource(
       readOptions: {},
     };
   }
-  const detected = flags.format ?? detectFormatFromName(file);
+  // internal: a Zephyr Scale XML export (.xml) reads like any file.
+  const detected = flags.format ?? detectImportFormatFromName(file);
   if (!detected || detected === 'sheets') {
     throw new Error(
-      `Cannot tell the format of "${file}"; pass --format (csv, xlsx, json, ndjson, jsonl or yaml).`,
+      `Cannot tell the format of "${file}"; pass --format (csv, xlsx, json, ndjson, jsonl, yaml or xml).`,
     );
+  }
+  if (detected === 'xml' && flags.entity !== 'test') {
+    throw xmlEntityError(flags.entity, basename(file));
   }
   warnLargeYaml(ctx, detected, size);
   return {
@@ -564,7 +614,7 @@ async function openSource(
  */
 export function warnLargeYaml(
   ctx: Pick<LocalContext, 'logger'>,
-  format: TabularFileFormat,
+  format: TabularImportFileFormat,
   bytes: number,
 ): void {
   if (format === 'yaml' && bytes > YAML_STREAMING_WARN_BYTES) {
@@ -893,6 +943,10 @@ async function streamRows(
     }
     const row = uploader ? await uploader.prepareRow(parsed.row) : parsed.row;
     const size = Buffer.byteLength(JSON.stringify(row));
+    // No batch can carry it: never send a request the server refuses (F-016).
+    if (size > MAX_BATCH_BYTES) {
+      throw rowTooLargeError(row, parsed.rowNumber, size);
+    }
     const overCap =
       rows.length >= MAX_BATCH_ROWS || bytes + size > MAX_BATCH_BYTES;
     if (
@@ -920,6 +974,27 @@ async function streamRows(
     );
   }
   return totals;
+}
+
+/**
+ * Read the file once and refuse it when any row alone is over
+ * MAX_BATCH_BYTES (F-016). Run for an XML export, whose reader puts a
+ * test's whole data table in one row; the XML reader holds the document in
+ * memory anyway (at most 64 MiB), so this pass costs no extra memory.
+ */
+export async function assertRowsFitBatch(
+  source: Pick<LocalSource, 'readPath' | 'format' | 'readOptions'>,
+): Promise<void> {
+  for await (const parsed of streamTabularRows(
+    source.readPath,
+    source.format,
+    source.readOptions,
+  )) {
+    const size = Buffer.byteLength(JSON.stringify(parsed.row));
+    if (size > MAX_BATCH_BYTES) {
+      throw rowTooLargeError(parsed.row, parsed.rowNumber, size);
+    }
+  }
 }
 
 /** Answer a vendor-write estimate (R1-08, R4-16). */
@@ -959,6 +1034,9 @@ async function importFile(
   let estimating = false;
 
   try {
+    // An XML test's data table is one row: one too large for any batch is
+    // refused before a session opens, so nothing is half imported (F-016).
+    if (source.format === 'xml') await assertRowsFitBatch(source);
     const sourceSha256 = await sha256File(source.path);
     let filenamesColumn: string | null = null;
     let columns: ColumnMapping | null = null;
@@ -1111,6 +1189,15 @@ async function importFile(
   } catch (err) {
     if (err instanceof BundleError) {
       return fail(ctx, `${err.code}: ${err.message}`);
+    }
+    if (err instanceof RowTooLargeError) {
+      fail(ctx, err.message);
+      if (sessionId && !estimating) {
+        ctx.logger.info(
+          `Session ${sessionId}. Batches before this row may already be imported; fix the file, then re-run the import.`,
+        );
+      }
+      return;
     }
     if (isTabularReadError(err)) {
       ctx.logger.error(`Could not read ${source.format} file: ${err.message}`);

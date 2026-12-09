@@ -1,10 +1,13 @@
 import { buildCommand } from '@stricli/core';
 import {
   DEFAULT_TRANSFER_LIMITS,
-  TABULAR_FORMATS,
+  TABULAR_IMPORT_FORMATS,
   TRANSFER_ENTITIES,
 } from '@levr/tabular/formats';
-import type { TabularFormat, TransferEntity } from '@levr/tabular/formats';
+import type {
+  TabularImportFormat,
+  TransferEntity,
+} from '@levr/tabular/formats';
 
 export interface ImportCommandFlags {
   'workspace-id'?: string;
@@ -12,7 +15,7 @@ export interface ImportCommandFlags {
   'team-key'?: string;
   'sheets-url'?: string;
   entity: TransferEntity;
-  format?: TabularFormat;
+  format?: TabularImportFormat;
   map?: string[];
   'mapping-file'?: string;
   'value-map'?: string;
@@ -46,14 +49,16 @@ function parseBatchSize(raw: string): number {
 export const importCommand = buildCommand({
   docs: {
     brief:
-      'Import tests, issues, runs or data sets from csv, xlsx, json, ndjson, jsonl, yaml, a bundle (.zip) or Google Sheets',
+      'Import tests, issues, runs or data sets from csv, xlsx, json, ndjson, jsonl, yaml, a bundle (.zip), Google Sheets or (tests only) a Zephyr Scale xml export',
     fullDescription: `Reads the file on this machine and streams it to Levr in batches through an
 import session, so there is no size limit: the browser's ${DEFAULT_TRANSFER_LIMITS.import_max_rows}-row /
 ${Math.round(DEFAULT_TRANSFER_LIMITS.import_max_bytes / (1024 * 1024))} MB limit applies only to the web app.
 
 Levr proposes a column mapping from the headers and a sample of rows. Confirm
 it interactively, or pin it with --map, --mapping-file, --value-map or --yes.
-Known vendor exports (Testmo, TestQuality) are detected from their headers.
+Known vendor exports (Testmo, TestQuality, Zephyr Scale) are detected from their headers.
+A Zephyr Scale XML export (.xml, tests only) is read whole, so it is limited
+to 64 MiB; split a larger export, or export Excel or CSV instead.
 A mapping file (YAML or JSON) holds only what that cannot work out:
 
   columns: { Severity: test_priority, Internal ID: ~ }
@@ -74,6 +79,7 @@ attachment was not uploaded.
 
 Examples:
   levr import ./cases.csv --team-key ENG
+  levr import ./zephyr-export.xml --team-key ENG
   levr import ./issues.ndjson --entity issue --team-key ENG --source jira:ENG --dry-run
   levr import ./results.csv --entity run --team-key QA --run TR-12
   levr import ./rows.csv --entity data_set --data-set-name "Login matrix" --key-column case_id
@@ -135,7 +141,7 @@ Examples:
       },
       format: {
         kind: 'enum',
-        values: TABULAR_FORMATS,
+        values: TABULAR_IMPORT_FORMATS,
         brief: 'Source format (detected from the file name if omitted)',
         optional: true,
       },

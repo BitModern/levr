@@ -15,7 +15,7 @@ export const zPreviewImportResponseDto = /* @__PURE__ */ z.object({
   format: z.enum(["csv", "xlsx", "json", "ndjson", "jsonl", "yaml", "sheets"]),
   proposed_mapping: z.array(z.object({
   originalName: z.string(),
-  targetProperty: z.enum(["row_type", "test_id", "test_key", "folder_id", "folder_path", "folder_name", "test_name", "test_description", "automation_status", "automation_type", "case_type_id", "case_type_name", "test_priority", "estimate", "assignee_email", "labels", "teams", "attachment_filenames", "data_set_names", "sequence", "item_id", "method", "expected_result", "keyword", "shared_step_id", "shared_precondition_id", "data_table", "id", "identifier", "steps", "preconditions", "folder_parent", "custom_field"]).nullable(),
+  targetProperty: z.enum(["row_type", "test_id", "test_key", "folder_id", "folder_path", "folder_name", "test_name", "test_description", "automation_status", "automation_type", "case_type_id", "case_type_name", "test_priority", "estimate", "assignee_email", "labels", "teams", "attachment_filenames", "data_set_names", "sequence", "item_id", "method", "expected_result", "keyword", "shared_step_id", "shared_precondition_id", "data_table", "id", "identifier", "steps", "preconditions", "folder_parent", "custom_field", "step_test_data", "bdd_script", "data_set_table", "empty_folder"]).nullable(),
   matchType: z.enum(["exact", "prefix", "fuzzy", "llm", "unmapped", "manual", "preset"]),
   confidence: z.number(),
   fieldType: z.enum(["string", "number", "boolean", "unknown"]).optional(),
@@ -30,7 +30,7 @@ export const zPreviewImportResponseDto = /* @__PURE__ */ z.object({
   expires_at: z.unknown(),
   advisories: z.array(z.object({
   column: z.string(),
-  target: z.enum(["row_type", "test_id", "test_key", "folder_id", "folder_path", "folder_name", "test_name", "test_description", "automation_status", "automation_type", "case_type_id", "case_type_name", "test_priority", "estimate", "assignee_email", "labels", "teams", "attachment_filenames", "data_set_names", "sequence", "item_id", "method", "expected_result", "keyword", "shared_step_id", "shared_precondition_id", "data_table", "id", "identifier", "steps", "preconditions", "folder_parent", "custom_field"]),
+  target: z.enum(["row_type", "test_id", "test_key", "folder_id", "folder_path", "folder_name", "test_name", "test_description", "automation_status", "automation_type", "case_type_id", "case_type_name", "test_priority", "estimate", "assignee_email", "labels", "teams", "attachment_filenames", "data_set_names", "sequence", "item_id", "method", "expected_result", "keyword", "shared_step_id", "shared_precondition_id", "data_table", "id", "identifier", "steps", "preconditions", "folder_parent", "custom_field", "step_test_data", "bdd_script", "data_set_table", "empty_folder"]),
   message: z.string(),
   count: z.number(),
   values: z.array(z.object({
@@ -56,7 +56,7 @@ export const zCommitImportDto = /* @__PURE__ */ z.object({
   token: z.string(),
   confirmed_mapping: z.array(z.object({
   originalName: z.string(),
-  targetProperty: z.enum(["row_type", "test_id", "test_key", "folder_id", "folder_path", "folder_name", "test_name", "test_description", "automation_status", "automation_type", "case_type_id", "case_type_name", "test_priority", "estimate", "assignee_email", "labels", "teams", "attachment_filenames", "data_set_names", "sequence", "item_id", "method", "expected_result", "keyword", "shared_step_id", "shared_precondition_id", "data_table", "id", "identifier", "steps", "preconditions", "folder_parent", "custom_field"]).nullable(),
+  targetProperty: z.enum(["row_type", "test_id", "test_key", "folder_id", "folder_path", "folder_name", "test_name", "test_description", "automation_status", "automation_type", "case_type_id", "case_type_name", "test_priority", "estimate", "assignee_email", "labels", "teams", "attachment_filenames", "data_set_names", "sequence", "item_id", "method", "expected_result", "keyword", "shared_step_id", "shared_precondition_id", "data_table", "id", "identifier", "steps", "preconditions", "folder_parent", "custom_field", "step_test_data", "bdd_script", "data_set_table", "empty_folder"]).nullable(),
   matchType: z.enum(["exact", "prefix", "fuzzy", "llm", "unmapped", "manual", "preset"]),
   confidence: z.number(),
   fieldType: z.enum(["string", "number", "boolean", "unknown"]).optional(),
