@@ -117,6 +117,13 @@ export const MAX_BATCH_ROWS = 1000;
 /** Bytes of row JSON per batch, under the server's 8 MiB with headroom. */
 export const MAX_BATCH_BYTES = 7 * 1024 * 1024;
 
+/**
+ * The byte limit the import enforces: MAX_BATCH_BYTES, except in a test that
+ * lowers it to exercise the F-016 checks with a small file (a real over-limit
+ * row takes seconds to parse on a busy CI runner). Restore it after.
+ */
+export const batchByteLimit = { bytes: MAX_BATCH_BYTES };
+
 /** A committed import that finished with rows or attachments left out. */
 export const EXIT_PARTIAL = 2;
 
@@ -138,7 +145,7 @@ export function rowTooLargeError(
     .find((v): v is string => typeof v === 'string' && v.trim() !== '');
   const mib = (n: number) => `${(n / (1024 * 1024)).toFixed(1)} MiB`;
   return new RowTooLargeError(
-    `ROW_TOO_LARGE: ${key ? `test ${key} (row ${rowNumber})` : `row ${rowNumber}`} is ${mib(bytes)} of data, more than the ${MAX_BATCH_BYTES / (1024 * 1024)} MiB one import batch can carry, so it cannot be imported. Make its test data table smaller (or split it across tests) in the source, export again, and re-run the import.`,
+    `ROW_TOO_LARGE: ${key ? `test ${key} (row ${rowNumber})` : `row ${rowNumber}`} is ${mib(bytes)} of data, more than the ${batchByteLimit.bytes / (1024 * 1024)} MiB one import batch can carry, so it cannot be imported. Make its test data table smaller (or split it across tests) in the source, export again, and re-run the import.`,
   );
 }
 
@@ -944,11 +951,11 @@ async function streamRows(
     const row = uploader ? await uploader.prepareRow(parsed.row) : parsed.row;
     const size = Buffer.byteLength(JSON.stringify(row));
     // No batch can carry it: never send a request the server refuses (F-016).
-    if (size > MAX_BATCH_BYTES) {
+    if (size > batchByteLimit.bytes) {
       throw rowTooLargeError(row, parsed.rowNumber, size);
     }
     const overCap =
-      rows.length >= MAX_BATCH_ROWS || bytes + size > MAX_BATCH_BYTES;
+      rows.length >= MAX_BATCH_ROWS || bytes + size > batchByteLimit.bytes;
     if (
       rows.length > 0 &&
       (overCap || (canStart && rows.length >= opts.batchSize))
@@ -956,7 +963,7 @@ async function streamRows(
       if (!canStart && !splitWarned) {
         splitWarned = true;
         ctx.logger.warning(
-          `A test is larger than one batch (${MAX_BATCH_ROWS} rows / ${MAX_BATCH_BYTES / (1024 * 1024)} MiB), so its rows were split across batches; check that test's steps after the import.`,
+          `A test is larger than one batch (${MAX_BATCH_ROWS} rows / ${batchByteLimit.bytes / (1024 * 1024)} MiB), so its rows were split across batches; check that test's steps after the import.`,
         );
       }
       await flush(false);
@@ -991,7 +998,7 @@ export async function assertRowsFitBatch(
     source.readOptions,
   )) {
     const size = Buffer.byteLength(JSON.stringify(parsed.row));
-    if (size > MAX_BATCH_BYTES) {
+    if (size > batchByteLimit.bytes) {
       throw rowTooLargeError(parsed.row, parsed.rowNumber, size);
     }
   }

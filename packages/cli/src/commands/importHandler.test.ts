@@ -46,7 +46,9 @@ vi.mock('../utils/session-client.js', async (importOriginal) => ({
 import { readTabularPreview } from '@levr/tabular/read';
 import {
   EXIT_PARTIAL,
+  MAX_BATCH_BYTES,
   attachmentSummary,
+  batchByteLimit,
   clampBatchSize,
   columnsOfSessionMapping,
   csvReadOptions,
@@ -1060,21 +1062,24 @@ describe('importHandler (internal D8)', () => {
   });
 
   it('F-016: any other file never sends a row over the batch limit', async () => {
-    const file = writeCsv('wide.csv', [
-      'name,body',
-      'small,a',
-      `big,${'y'.repeat(7 * 1024 * 1024 + 1)}`,
-    ]);
-    mapAs({ name: 'test_name', body: 'test_description' });
-    const { c, errors } = ctx();
-    await importHandler.call(c, flags(), file);
-    expect(c.process.exitCode).toBe(1);
-    expect(errors[0]).toMatch(/^ROW_TOO_LARGE: row 2 is 7\.0 MiB/);
-    // The small row before it was never sent in an oversized request.
-    for (const [, , batch] of vi.mocked(sendBatch).mock.calls) {
-      expect(Buffer.byteLength(JSON.stringify(batch.rows))).toBeLessThan(
-        7 * 1024 * 1024,
-      );
+    // A 1 KiB limit, so a small file has an over-limit row: a real 7 MiB
+    // CSV field takes seconds to parse on a busy CI runner.
+    batchByteLimit.bytes = 1024;
+    try {
+      const file = writeCsv('wide.csv', [
+        'name,body',
+        'small,a',
+        `big,${'y'.repeat(1024)}`,
+      ]);
+      mapAs({ name: 'test_name', body: 'test_description' });
+      const { c, errors } = ctx();
+      await importHandler.call(c, flags(), file);
+      expect(c.process.exitCode).toBe(1);
+      expect(errors[0]).toMatch(/^ROW_TOO_LARGE: row 2 is /);
+      // Nothing was sent: not the big row, and not the small one before it.
+      expect(vi.mocked(sendBatch)).not.toHaveBeenCalled();
+    } finally {
+      batchByteLimit.bytes = MAX_BATCH_BYTES;
     }
   });
 
