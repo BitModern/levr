@@ -5,6 +5,33 @@ import { createRequire } from 'node:module';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+// fs.rmSync passes through to the real one, except under a path a test sets:
+// there it throws EACCES. Root ignores chmod, so a permission-based failure
+// cannot be set up on CI's root Docker runners (internal).
+const rmFailure = vi.hoisted(() => ({ under: null as string | null }));
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>();
+  return {
+    ...actual,
+    rmSync: (
+      target: import('node:fs').PathLike,
+      options?: import('node:fs').RmOptions,
+    ): void => {
+      if (
+        rmFailure.under !== null &&
+        String(target).startsWith(rmFailure.under)
+      ) {
+        const error: NodeJS.ErrnoException = new Error(
+          `EACCES: permission denied, rm '${String(target)}'`,
+        );
+        error.code = 'EACCES';
+        throw error;
+      }
+      actual.rmSync(target, options);
+    },
+  };
+});
+
 import type { LocalContext } from '../../context.js';
 
 import { runGit, type GitRunner } from './change-scope.js';
@@ -1655,7 +1682,7 @@ describe('executeFailsOnBase — cleanup never masks the verdict (gate G12)', ()
     const git: GitRunner = (args, cwd) => {
       if (args[0] === 'worktree' && args[1] === 'remove') {
         // git cannot remove it, and its admin entry cannot be deleted either.
-        fs.chmodSync(admin, 0o555);
+        rmFailure.under = admin;
         return { code: 1, stdout: '', stderr: 'fatal: locked' };
       }
       return runGit(args, cwd);
@@ -1675,7 +1702,7 @@ describe('executeFailsOnBase — cleanup never masks the verdict (gate G12)', ()
       expect(warnings.join('')).toContain('could not remove the base worktree');
       expect(warnings.join('')).not.toContain('removed it by hand');
     } finally {
-      fs.chmodSync(admin, 0o755);
+      rmFailure.under = null;
       repo.git('worktree', 'prune');
     }
   });
