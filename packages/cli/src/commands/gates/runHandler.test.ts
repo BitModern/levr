@@ -812,7 +812,7 @@ describe('internal — --workspace-id with LEVR_TOKEN', () => {
 // internal — ci_workflow ops are routed to runCiWorkflowOp (the in-process
 // GitHub Actions driver), never to runLocalCommands or a shell.
 describe('internal — levr gates run with ci_workflow gates', () => {
-  const ciDisplay = `npx '@levr-one/cli@^0.13.0' gates ci-run '${JSON.stringify(CI_OP)}'`;
+  const ciDisplay = `npx '@levr-one/cli@^0.14.0' gates ci-run '${JSON.stringify(CI_OP)}'`;
   const ciCommand = {
     gate_type: 'ci_workflow',
     command: ciDisplay,

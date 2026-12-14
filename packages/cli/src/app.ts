@@ -16,6 +16,7 @@ import { gatesBindingsImportCommand } from './commands/gates/bindings-import.js'
 import { gatesCiRunCommand } from './commands/gates/ci-run.js';
 import { gatesChangedCoverageCommand } from './commands/gates/changed-coverage.js';
 import { gatesDependencyAuditCommand } from './commands/gates/dependency-audit.js';
+import { gatesFailsOnBaseCommand } from './commands/gates/fails-on-base.js';
 import { gatesInspectCommand } from './commands/gates/inspect.js';
 import { gatesRefsCommand } from './commands/gates/refs.js';
 import { gatesRunCommand } from './commands/gates/run.js';
@@ -72,6 +73,8 @@ const gatesRoutes = buildRouteMap({
     // internal: the ci_workflow gate's display command and its watchers.
     'ci-run': gatesCiRunCommand,
     'dependency-audit': gatesDependencyAuditCommand,
+    // internal: the fails_on_base gate's runner.
+    'fails-on-base': gatesFailsOnBaseCommand,
     inspect: gatesInspectCommand,
     // internal D5: the symbol_referenced gate's runner.
     refs: gatesRefsCommand,
