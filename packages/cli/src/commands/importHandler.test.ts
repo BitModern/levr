@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createHash } from 'node:crypto';
 import {
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -1142,17 +1143,21 @@ describe('importHandler (internal D8)', () => {
     buf.fill(0xff, start, start + buf.readUInt32LE(18));
     const path = join(dir, 'bad.zip');
     writeFileSync(path, buf);
-    const leftovers = () =>
-      readdirSync(tmpdir()).filter(
-        (n) =>
-          n.startsWith('levr-import-') && !n.startsWith('levr-import-test-'),
-      );
-    const before = leftovers();
-    const { c, errors } = ctx();
-    await importHandler.call(c, flags(), path);
-    expect(c.process.exitCode).toBe(1);
-    expect(errors.join('\n')).toContain('MALFORMED_ZIP');
-    expect(leftovers()).toEqual(before);
+    // A private temp dir: other test files use the shared one (internal).
+    const temp = join(dir, 'tmp');
+    mkdirSync(temp);
+    // TMPDIR on POSIX, TEMP and TMP on Windows.
+    for (const name of ['TMPDIR', 'TEMP', 'TMP']) vi.stubEnv(name, temp);
+    try {
+      expect(tmpdir()).toBe(temp);
+      const { c, errors } = ctx();
+      await importHandler.call(c, flags(), path);
+      expect(c.process.exitCode).toBe(1);
+      expect(errors.join('\n')).toContain('MALFORMED_ZIP');
+      expect(readdirSync(temp)).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
     expect(vi.mocked(openSession)).not.toHaveBeenCalled();
   });
 
