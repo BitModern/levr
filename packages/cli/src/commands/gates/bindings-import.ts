@@ -13,9 +13,11 @@ writes nothing. One line per entry:
   exists   stored exactly as the file says; nothing to do
   differs  stored differently; reported and NOT overwritten
   update   the disabled placeholder a workspace starts with; filled in
-  replace  with --replace-judge only: a judge gate type's differing
-           binding (spec_conformance, behavioral_intent,
-           edge_case_coverage), replaced as the file says
+  replace  with --replace: any differing binding the file names; with
+           --replace-judge: a judge gate type's differing binding
+           (spec_conformance, behavioral_intent, edge_case_coverage);
+           replaced as the file says; what changed is printed (the
+           enabled flag and the config keys, never a config value)
   delete   the entry says "delete": true; the stored binding is removed
   absent   the entry says "delete": true; nothing was stored
 A binding the file does not mention is never touched: deletes are explicit.
@@ -25,6 +27,11 @@ Running the same import twice writes nothing the second time.
 judge gate types is replaced (the dry run shows "replace"). Without it such
 a row is "differs" and not written; every other differing row is "differs"
 whatever the flag says.
+
+--replace confirms that EVERY differing binding the file names is replaced,
+whatever its gate type (it implies --replace-judge). A binding the file does
+not name is still never touched. To change one binding, prefer
+\`levr gates bindings set\`.
 
 Owner or Admin only.
 
@@ -39,6 +46,7 @@ Examples:
   levr gates bindings import gates.json --dry-run
   levr gates bindings import gates.json
   levr gates bindings import judges.json --replace-judge --dry-run
+  levr gates bindings import gates.json --replace --dry-run
   levr gates bindings import scripts/gates/bindings/lansweeper-agv.json --repo-root ~/src/agv`,
   },
   parameters: {
@@ -80,6 +88,12 @@ Examples:
         optional: true,
         brief:
           'Replace a differing judge binding (the three judge gate types only)',
+      },
+      // [issue:internal] Any gate type; implies --replace-judge.
+      replace: {
+        kind: 'boolean',
+        optional: true,
+        brief: 'Replace every differing binding the file names (any gate type)',
       },
     },
     aliases: { w: 'workspace-id' },

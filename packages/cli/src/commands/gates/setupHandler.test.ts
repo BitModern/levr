@@ -226,8 +226,12 @@ function fixture(f: Fixture = {}) {
         };
         imports.push(call);
         const custom = f.importReply?.(call);
+        // A custom reply that accepts a write stores it too, so the
+        // read-back sees it.
+        if (!opts.dryRun && (!custom || custom.status === 200)) {
+          written = call.payload;
+        }
         if (custom) return Promise.resolve(custom);
-        if (!opts.dryRun) written = call.payload;
         return Promise.resolve({
           status: 200,
           body: plan(call.payload, stored, opts.dryRun, opts.replaceJudge),
@@ -674,6 +678,99 @@ describe('levr gates setup', () => {
     expect(imports.every((c) => c.dryRun)).toBe(true);
     expect(out.stdout).toContain('create');
     expect(out.stdout).toContain('Dry run');
+  });
+
+  // [issue:internal] setup writes through the same import, so it says
+  // which deployed gates its write would make able to run.
+  it('the preview says which gates would be able to run (can now run, on a dry run)', async () => {
+    const prompts = scripted({ confirm: [false] });
+    const { deps } = fixture({
+      onPath: ['codex'],
+      prompts,
+      importReply: (call) => ({
+        status: 200,
+        body: {
+          ...plan(call.payload, [], call.dryRun, call.replaceJudge),
+          now_configured: {
+            total_gates: 1,
+            issues: [
+              {
+                issue_id: 'i-2',
+                identifier: 'internal',
+                gates: [
+                  {
+                    link_id: 'l-1',
+                    name: 'Spec conformance',
+                    gate_key: 'spec_conformance',
+                  },
+                ],
+              },
+            ],
+            issues_truncated: 0,
+          },
+          no_longer_configured: {
+            total_gates: 0,
+            issues: [],
+            issues_truncated: 0,
+          },
+        },
+      }),
+    });
+    const out = await executeGatesSetup(flags({ 'dry-run': true }), deps);
+    expect(out.exitCode, out.stderr).toBe(0);
+    expect(out.stdout).toContain(
+      '# 1 gate would be able to run (it is unconfigured now):\n#   internal  Spec conformance',
+    );
+    expect(out.stdout).not.toContain('levr gates run');
+  });
+
+  // [issue:internal] review internal: after the write, setup says which
+  // gates CAN now run, and how to run them.
+  it('the applied write says which gates can now run, with the command to run them', async () => {
+    const prompts = scripted({ confirm: [false, true] });
+    const nowConfigured = {
+      total_gates: 1,
+      issues: [
+        {
+          issue_id: 'i-2',
+          identifier: 'internal',
+          gates: [
+            {
+              link_id: 'l-1',
+              name: 'Spec conformance',
+              gate_key: 'spec_conformance',
+            },
+          ],
+        },
+      ],
+      issues_truncated: 0,
+    };
+    const empty = { total_gates: 0, issues: [], issues_truncated: 0 };
+    const { deps, imports } = fixture({
+      onPath: ['codex'],
+      prompts,
+      importReply: (call) => ({
+        status: 200,
+        body: {
+          ...plan(call.payload, [], call.dryRun, call.replaceJudge),
+          // Only the write reports the gate: the line must come from it.
+          now_configured: call.dryRun ? empty : nowConfigured,
+          no_longer_configured: empty,
+        },
+      }),
+    });
+    const out = await executeGatesSetup(flags(), deps);
+    expect(out.exitCode, out.stderr).toBe(0);
+    expect(imports.some((c) => !c.dryRun)).toBe(true);
+    expect(out.stdout).toContain(
+      [
+        '# 1 gate can now run (it was unconfigured):',
+        '#   internal  Spec conformance',
+        '# Run it, one command per issue:',
+        '#   levr gates run internal',
+      ].join('\n'),
+    );
+    expect(out.stdout).not.toContain('would be able to run');
   });
 
   it("the preview names each row's technique and what it sets", async () => {

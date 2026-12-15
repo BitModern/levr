@@ -39,9 +39,40 @@ export type GateConfigImportResultDto = {
   action: "create" | "exists" | "differs" | "update" | "replace" | "delete" | "absent";
   stored_id?: string;
   note?: string;
+  previous?: {
+  enabled: boolean;
+  config: Record<string, unknown>;
+};
   applied: boolean;
   technique?: string;
 }>;
+  now_configured?: {
+  total_gates: number;
+  issues: Array<{
+  issue_id: string;
+  identifier: string;
+  gates: Array<{
+  link_id: string;
+  name: string;
+  gate_key: string;
+}>;
+}>;
+  issues_truncated: number;
+};
+  no_longer_configured?: {
+  total_gates: number;
+  issues: Array<{
+  issue_id: string;
+  identifier: string;
+  gates: Array<{
+  link_id: string;
+  name: string;
+  gate_key: string;
+}>;
+}>;
+  issues_truncated: number;
+};
+  impact_unavailable_reason?: string;
 };
 
 export type GateBindingTransferExportConfigV1Data = {
@@ -63,6 +94,7 @@ export type GateBindingTransferImportConfigV1Data = {
   query?: {
     dry_run?: "true" | "false";
     replace_judge?: "true" | "false";
+    replace?: "true" | "false";
   };
   url: '/v1/gate/bindings/import';
 };

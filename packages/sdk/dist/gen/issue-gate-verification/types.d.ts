@@ -46,6 +46,40 @@ export type IssueGateVerificationReportGateResultsV1Body = {
   claim_token?: string;
 };
 
+export type IssueGateVerificationDeployGatesV1Body = {
+  gate_file?: string | Array<string>;
+  gates_by_issue?: Record<string, Array<{
+  name: string;
+  test_id?: string;
+  rename_from?: string;
+  required?: boolean;
+  advisory_reason?: string;
+  data: Record<string, unknown>;
+}>>;
+  root_folder_name?: string;
+  child_folders?: Array<{
+  deliverable: number;
+  name: string;
+}>;
+  tests_by_deliverable?: Record<string, Array<{
+  name: string;
+  test_id?: string;
+  rename_from?: string;
+  required?: boolean;
+  advisory_reason?: string;
+  data: Record<string, unknown>;
+}>>;
+  link_template?: Record<string, string>;
+  verification_rule?: Record<string, unknown>;
+  remove?: Record<string, Array<string>>;
+  sync_plan?: boolean;
+  dry_run?: boolean;
+  rename_reused?: boolean;
+  test_origin?: string;
+  validate?: boolean;
+  change_reason?: string;
+};
+
 export type GateClaimRequestDto = {
   link_id: string;
   rule_hash: string;
@@ -72,6 +106,19 @@ export type IssueGateVerificationGateStatusV1Data = {
 export type IssueGateVerificationGateStatusV1Responses = unknown;
 
 export type IssueGateVerificationGateStatusV1Errors = unknown;
+
+export type IssueGateVerificationGateFileV1Data = {
+  body?: never;
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/v1/issue/{id}/gate-file';
+};
+
+export type IssueGateVerificationGateFileV1Responses = unknown;
+
+export type IssueGateVerificationGateFileV1Errors = unknown;
 
 export type IssueGateVerificationVerifyGatesV1Data = {
   body?: IssueGateVerificationVerifyGatesV1Body;
@@ -124,4 +171,15 @@ export type IssueGateVerificationReleaseGateClaimV1Data = {
 export type IssueGateVerificationReleaseGateClaimV1Responses = unknown;
 
 export type IssueGateVerificationReleaseGateClaimV1Errors = unknown;
+
+export type IssueGateVerificationDeployGatesV1Data = {
+  body: IssueGateVerificationDeployGatesV1Body;
+  path?: never;
+  query?: never;
+  url: '/v1/issue/deploy-gates';
+};
+
+export type IssueGateVerificationDeployGatesV1Responses = unknown;
+
+export type IssueGateVerificationDeployGatesV1Errors = unknown;
 

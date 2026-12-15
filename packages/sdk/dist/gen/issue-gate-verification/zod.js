@@ -49,6 +49,40 @@ export const zIssueGateVerificationReportGateResultsV1Body = /* @__PURE__ */ z.o
   claim_token: z.string().optional(),
 });
 
+export const zIssueGateVerificationDeployGatesV1Body = /* @__PURE__ */ z.object({
+  gate_file: z.union([z.string(), z.array(z.string())]).optional(),
+  gates_by_issue: z.record(z.string(), z.array(z.object({
+  name: z.string(),
+  test_id: z.string().optional(),
+  rename_from: z.string().max(500).optional(),
+  required: z.boolean().optional(),
+  advisory_reason: z.string().max(2000).optional(),
+  data: z.record(z.string(), z.unknown()),
+}))).optional(),
+  root_folder_name: z.string().optional(),
+  child_folders: z.array(z.object({
+  deliverable: z.number(),
+  name: z.string(),
+})).optional(),
+  tests_by_deliverable: z.record(z.string(), z.array(z.object({
+  name: z.string(),
+  test_id: z.string().optional(),
+  rename_from: z.string().max(500).optional(),
+  required: z.boolean().optional(),
+  advisory_reason: z.string().max(2000).optional(),
+  data: z.record(z.string(), z.unknown()),
+}))).optional(),
+  link_template: z.record(z.string(), z.string()).optional(),
+  verification_rule: z.record(z.string(), z.unknown()).optional(),
+  remove: z.record(z.string(), z.array(z.string().max(500))).optional(),
+  sync_plan: z.boolean().optional(),
+  dry_run: z.boolean().optional(),
+  rename_reused: z.boolean().optional(),
+  test_origin: z.string().optional(),
+  validate: z.boolean().optional(),
+  change_reason: z.string().max(2000).optional(),
+});
+
 export const zGateClaimRequestDto = /* @__PURE__ */ z.object({
   link_id: z.string(),
   rule_hash: z.string(),
@@ -69,6 +103,13 @@ export const zIssueGateVerificationGateStatusV1Data = /* @__PURE__ */ z.object({
     'executor_type': z.enum(["human", "agent", "ci"]).optional(),
   }).optional(),
   url: z.literal('/v1/issue/{id}/gate-status'),
+});
+
+export const zIssueGateVerificationGateFileV1Data = /* @__PURE__ */ z.object({
+  path: z.object({
+    'id': z.string(),
+  }),
+  url: z.literal('/v1/issue/{id}/gate-file'),
 });
 
 export const zIssueGateVerificationVerifyGatesV1Data = /* @__PURE__ */ z.object({
@@ -101,5 +142,10 @@ export const zIssueGateVerificationReleaseGateClaimV1Data = /* @__PURE__ */ z.ob
     'id': z.string(),
   }),
   url: z.literal('/v1/issue/{id}/gate-claims/release'),
+});
+
+export const zIssueGateVerificationDeployGatesV1Data = /* @__PURE__ */ z.object({
+  body: zIssueGateVerificationDeployGatesV1Body,
+  url: z.literal('/v1/issue/deploy-gates'),
 });
 

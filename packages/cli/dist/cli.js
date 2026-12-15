@@ -5,9 +5,9 @@ import { DEFAULT_TRANSFER_LIMITS, TABULAR_FORMATS, TABULAR_IMPORT_FORMATS, TRANS
 import { COVERAGE_DEFAULT_EXCLUDES } from "./coverage-defaults-CqNyOzFe.js";
 import "./gate-op-Dq1Xue2z.js";
 import { gatesInspectCommand } from "./inspect-B-QcJVcR.js";
-import { gatesWaitCommand } from "./wait-B2bUg2Ua.js";
-import { version } from "./package-_azC8RMH.js";
-import { buildApplication, buildCommand, buildRouteMap, proposeCompletions, run, text_en } from "@stricli/core";
+import { gatesWaitCommand } from "./wait-Zc9Zqdzh.js";
+import { version } from "./package-CUBfdpGp.js";
+import { buildApplication, buildCommand, buildRouteMap, numberParser, proposeCompletions, run, text_en } from "@stricli/core";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { parse } from "dotenv";
@@ -185,7 +185,7 @@ Examples:
 		aliases: { y: "yes" }
 	},
 	loader: async () => {
-		const { mcpAddHandler } = await import("./addHandler-C3s_A6zx.js");
+		const { mcpAddHandler } = await import("./addHandler-CtniDubJ.js");
 		return mcpAddHandler;
 	}
 });
@@ -254,7 +254,7 @@ Examples:
 		aliases: { d: "device-code" }
 	},
 	loader: async () => {
-		const { loginHandler } = await import("./loginHandler-rch9Ax8s.js");
+		const { loginHandler } = await import("./loginHandler-CdQPjkJ2.js");
 		return loginHandler;
 	}
 });
@@ -298,7 +298,7 @@ Examples:
 		aliases: { d: "device-code" }
 	},
 	loader: async () => {
-		const { signupHandler } = await import("./loginHandler-rch9Ax8s.js");
+		const { signupHandler } = await import("./loginHandler-CdQPjkJ2.js");
 		return signupHandler;
 	}
 });
@@ -317,7 +317,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { logoutHandler } = await import("./logoutHandler-DCkxT3y-.js");
+		const { logoutHandler } = await import("./logoutHandler-Ctzt7gFY.js");
 		return logoutHandler;
 	}
 });
@@ -337,7 +337,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { statusHandler } = await import("./statusHandler-BkV6B8f8.js");
+		const { statusHandler } = await import("./statusHandler-DdmWVfR5.js");
 		return statusHandler;
 	}
 });
@@ -466,7 +466,7 @@ levr attach --manifest or later uploads.`
 		}
 	},
 	loader: async () => {
-		const { pushHandler } = await import("./pushHandler-amnO-JGy.js");
+		const { pushHandler } = await import("./pushHandler-i8pqCQeB.js");
 		return pushHandler;
 	}
 });
@@ -691,7 +691,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { importHandler } = await import("./importHandler-BGC-X1ZX.js");
+		const { importHandler } = await import("./importHandler-C8NsRzD7.js");
 		return importHandler;
 	}
 });
@@ -856,7 +856,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { exportHandler } = await import("./exportHandler-DgWnBumf.js");
+		const { exportHandler } = await import("./exportHandler-B_CPnf6C.js");
 		return exportHandler;
 	}
 });
@@ -893,7 +893,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { googleConnectHandler } = await import("./connectHandler-B9RDLo5y.js");
+		const { googleConnectHandler } = await import("./connectHandler-FF3l2Yhs.js");
 		return googleConnectHandler;
 	}
 });
@@ -914,7 +914,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { listHandler } = await import("./listHandler-B6A83d7I.js");
+		const { listHandler } = await import("./listHandler-BOLOYmIZ.js");
 		return listHandler;
 	}
 });
@@ -952,7 +952,7 @@ Examples:
 		flags: {}
 	},
 	loader: async () => {
-		const { selectHandler } = await import("./selectHandler-DrVgIIwf.js");
+		const { selectHandler } = await import("./selectHandler-C_GbnDVg.js");
 		return selectHandler;
 	}
 });
@@ -969,7 +969,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { currentHandler } = await import("./currentHandler-BeWldotc.js");
+		const { currentHandler } = await import("./currentHandler-DWwdSQr_.js");
 		return currentHandler;
 	}
 });
@@ -1018,7 +1018,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesBindingsExportHandler } = await import("./bindingsHandler-C3junF3f.js");
+		const { gatesBindingsExportHandler } = await import("./bindingsHandler-912RX78X.js");
 		return gatesBindingsExportHandler;
 	}
 });
@@ -1038,9 +1038,11 @@ writes nothing. One line per entry:
   exists   stored exactly as the file says; nothing to do
   differs  stored differently; reported and NOT overwritten
   update   the disabled placeholder a workspace starts with; filled in
-  replace  with --replace-judge only: a judge gate type's differing
-           binding (spec_conformance, behavioral_intent,
-           edge_case_coverage), replaced as the file says
+  replace  with --replace: any differing binding the file names; with
+           --replace-judge: a judge gate type's differing binding
+           (spec_conformance, behavioral_intent, edge_case_coverage);
+           replaced as the file says; what changed is printed (the
+           enabled flag and the config keys, never a config value)
   delete   the entry says "delete": true; the stored binding is removed
   absent   the entry says "delete": true; nothing was stored
 A binding the file does not mention is never touched: deletes are explicit.
@@ -1050,6 +1052,11 @@ Running the same import twice writes nothing the second time.
 judge gate types is replaced (the dry run shows "replace"). Without it such
 a row is "differs" and not written; every other differing row is "differs"
 whatever the flag says.
+
+--replace confirms that EVERY differing binding the file names is replaced,
+whatever its gate type (it implies --replace-judge). A binding the file does
+not name is still never touched. To change one binding, prefer
+\`levr gates bindings set\`.
 
 Owner or Admin only.
 
@@ -1064,6 +1071,7 @@ Examples:
   levr gates bindings import gates.json --dry-run
   levr gates bindings import gates.json
   levr gates bindings import judges.json --replace-judge --dry-run
+  levr gates bindings import gates.json --replace --dry-run
   levr gates bindings import scripts/gates/bindings/lansweeper-agv.json --repo-root ~/src/agv`
 	},
 	parameters: {
@@ -1100,13 +1108,174 @@ Examples:
 				kind: "boolean",
 				optional: true,
 				brief: "Replace a differing judge binding (the three judge gate types only)"
+			},
+			replace: {
+				kind: "boolean",
+				optional: true,
+				brief: "Replace every differing binding the file names (any gate type)"
 			}
 		},
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { gatesBindingsImportHandler } = await import("./bindingsHandler-C3junF3f.js");
+		const { gatesBindingsImportHandler } = await import("./bindingsHandler-912RX78X.js");
 		return gatesBindingsImportHandler;
+	}
+});
+
+//#endregion
+//#region src/commands/gates/bindings-set.ts
+/**
+* [issue:ENG-22455] `levr gates bindings add|set <gate_key> [config-json]`:
+* one binding from the command line, sent through the same import as
+* `levr gates bindings import`. The two differ only in what they do to a
+* stored row that differs: `add` refuses it, `set` replaces it.
+*/
+const ROWS = `One line for the binding, as \`levr gates bindings import\` prints it:
+  create   not stored yet; created
+  exists   stored exactly so; nothing to do
+  update   the disabled placeholder a workspace starts with; filled in
+           (a binding a person switched off with \`set --disable\` is
+           kept: it differs, and only \`set\` replaces it)`;
+const SHARED = `The config is a JSON object, nested: {"cmd":{"test":{"unit":"..."}}},
+never the flat {"cmd.test.unit":"..."} (refused). Single-quote it in the
+shell so the shell leaves the quotes and braces alone. Without a config,
+--disable switches the gate off for the scope (enabled false, config {}).
+
+A config that holds a credential does not belong on the command line,
+where the shell history, \`ps\` and a CI log with \`set -x\` keep it: give
+it with --config-file <path>, or --config-file - to read it from stdin,
+instead of the argument (not both). Better still, keep the secret in an
+environment variable the command reads when it runs.
+
+The binding is checked here first: bad JSON, a non-object, a flat dotted
+key, or --path-prefix without --repo-key exits 2 and sends nothing.
+--dry-run shows the plan and writes nothing.
+
+A test command (cmd.test.unit, cmd.test.e2e) needs {test_file} where the
+gate's test file goes, e.g. "npx vitest run {test_file}". Without it every
+gate of that type runs the whole command, and a warning says so.
+
+Owner or Admin only.`;
+function parameters() {
+	return {
+		positional: {
+			kind: "tuple",
+			parameters: [{
+				parse: String,
+				brief: "The gate type key (e.g. typecheck, unit_test_pass)",
+				placeholder: "gate_key",
+				optional: false
+			}, {
+				parse: String,
+				brief: "The binding config as a JSON object, single-quoted: '{...}'",
+				placeholder: "config-json",
+				optional: true
+			}]
+		},
+		flags: {
+			"workspace-id": {
+				kind: "parsed",
+				parse: String,
+				brief: "Workspace ID: needed with a login token and several workspaces; a personal access token is bound to its own",
+				placeholder: "uuid",
+				optional: true
+			},
+			"repo-key": {
+				kind: "parsed",
+				parse: String,
+				brief: "Bind for this repository only (default: workspace-wide)",
+				placeholder: "key",
+				optional: true
+			},
+			"path-prefix": {
+				kind: "parsed",
+				parse: String,
+				brief: "Bind for this path in the repository (needs --repo-key)",
+				placeholder: "prefix",
+				optional: true
+			},
+			"config-file": {
+				kind: "parsed",
+				parse: String,
+				brief: "Read the config JSON from this file (- for stdin) instead of the argument",
+				placeholder: "path",
+				optional: true
+			},
+			disable: {
+				kind: "boolean",
+				optional: true,
+				brief: "Switch the gate off for the scope (enabled false)"
+			},
+			"dry-run": {
+				kind: "boolean",
+				default: false,
+				brief: "Preview the plan; write nothing"
+			}
+		},
+		aliases: { w: "workspace-id" }
+	};
+}
+const gatesBindingsAddCommand = buildCommand({
+	docs: {
+		brief: "Create one gate binding (never replaces a stored one)",
+		fullDescription: `Create the workspace's binding of one gate type: the command its slots run,
+for the whole workspace or for one repository (--repo-key) and path
+(--path-prefix).
+
+${ROWS}
+A stored binding that differs is NOT changed: the command exits 1 and says
+so. Use \`levr gates bindings set\` to replace it.
+
+${SHARED}
+
+Exit code 0 on success; 1 when a different binding is stored, the server
+refuses (403, 400) or the request fails; 2 for a binding refused here.
+
+Examples:
+  levr gates bindings add typecheck '{"cmd":{"typecheck":"yarn typecheck"}}'
+  levr gates bindings add unit_test_pass '{"cmd":{"test":{"unit":"yarn test {test_file}"}}}' --repo-key web --dry-run
+  levr gates bindings add lint --disable --repo-key docs
+  levr gates bindings add secret_scan --config-file secret-scan.json`
+	},
+	parameters: parameters(),
+	loader: async () => {
+		const { gatesBindingsAddHandler } = await import("./bindingsHandler-912RX78X.js");
+		return gatesBindingsAddHandler;
+	}
+});
+const gatesBindingsSetCommand = buildCommand({
+	docs: {
+		brief: "Create or replace one gate binding",
+		fullDescription: `Create the workspace's binding of one gate type, or replace the stored one
+at the same scope: the whole workspace, or one repository (--repo-key) and
+path (--path-prefix). Other bindings are never touched.
+
+${ROWS}
+  replace  stored differently; replaced. What changed is printed: the
+           enabled flag, and the config keys added, removed or changed.
+           Config values are never printed (a command can hold a
+           credential); \`levr gates bindings export\` shows them.
+           \`set --disable\` on a gate still off from the start is a
+           replace too: nothing changes, but the switch-off is recorded as
+           yours, so a later add, import or setup leaves it off.
+
+${SHARED}
+
+Exit code 0 on success; 1 when the server refuses (403, 400) or the request
+fails; 2 for a binding refused here.
+
+Examples:
+  levr gates bindings set typecheck '{"cmd":{"typecheck":"yarn typecheck"}}'
+  levr gates bindings set unit_test_pass '{"cmd":{"test":{"unit":"yarn vitest run {test_file}"}}}' --repo-key web
+  levr gates bindings set spec_conformance '{"judge":"codex"}' --dry-run
+  levr gates bindings set secret_scan --disable
+  levr gates bindings set lint --config-file - < lint-binding.json`
+	},
+	parameters: parameters(),
+	loader: async () => {
+		const { gatesBindingsSetHandler } = await import("./bindingsHandler-912RX78X.js");
+		return gatesBindingsSetHandler;
 	}
 });
 
@@ -1123,8 +1292,8 @@ async function gatesCiRunHandler(flags, opJson) {
 		this.process.exitCode = 1;
 		return;
 	}
-	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-CI99QXvd.js");
-	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-BV8Zys22.js");
+	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-D0Cs6uL-.js");
+	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-DPMMkxD5.js");
 	let op;
 	try {
 		op = parseCiOp(raw);
@@ -1144,7 +1313,7 @@ async function gatesCiRunHandler(flags, opJson) {
 			background: true
 		});
 		out(describeOutcome(outcome));
-		const { outcomeFails } = await import("./wait-B3MPpGsS.js");
+		const { outcomeFails } = await import("./wait-BX455kUI.js");
 		this.process.exitCode = outcomeFails(outcome) ? 1 : 0;
 	} catch (error) {
 		if (!(error instanceof CiWorkflowError)) throw error;
@@ -1280,7 +1449,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { gatesChangedCoverageHandler } = await import("./changedCoverageHandler-Df9BvRxF.js");
+		const { gatesChangedCoverageHandler } = await import("./changedCoverageHandler-Ce0Zq5t3.js");
 		return gatesChangedCoverageHandler;
 	}
 });
@@ -1348,7 +1517,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { gatesDependencyAuditHandler } = await import("./dependencyAuditHandler-CqUJBg50.js");
+		const { gatesDependencyAuditHandler } = await import("./dependencyAuditHandler-BL5g6Qvz.js");
 		return gatesDependencyAuditHandler;
 	}
 });
@@ -1418,7 +1587,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { gatesFailsOnBaseHandler } = await import("./failsOnBaseHandler-CIDlJHLj.js");
+		const { gatesFailsOnBaseHandler } = await import("./failsOnBaseHandler-D5aBEvBV.js");
 		return gatesFailsOnBaseHandler;
 	}
 });
@@ -1476,7 +1645,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { gatesRefsHandler } = await import("./refsHandler-wYVGS6dV.js");
+		const { gatesRefsHandler } = await import("./refsHandler-CSOiAUf9.js");
 		return gatesRefsHandler;
 	}
 });
@@ -1589,7 +1758,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesRunHandler } = await import("./runHandler-CI99QXvd.js");
+		const { gatesRunHandler } = await import("./runHandler-D0Cs6uL-.js");
 		return gatesRunHandler;
 	}
 });
@@ -1670,7 +1839,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesSetupHandler } = await import("./setupHandler-Bl96E75I.js");
+		const { gatesSetupHandler } = await import("./setupHandler-CKsBRlY7.js");
 		return gatesSetupHandler;
 	}
 });
@@ -1680,8 +1849,8 @@ Examples:
 async function gatesStatusHandler(flags, issue) {
 	if (flags.verbose) this.logger.setVerbose(true);
 	const out = (s) => this.process.stdout.write(`${s}\n`);
-	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-CI99QXvd.js");
-	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-BV8Zys22.js");
+	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-D0Cs6uL-.js");
+	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-DPMMkxD5.js");
 	const session = await openGateSession.call(this, flags["workspace-id"]);
 	if (!session) return;
 	const resolved = await resolveIssueRef.call(this, issue, session.workspaceId);
@@ -1695,7 +1864,7 @@ async function gatesStatusHandler(flags, issue) {
 			out(`${gate.gate_name ?? gate.link_id}: ${gate.status}`);
 		}
 		const outcomes = await checkIssueCiGates(deps, resolved.issueId, void 0, /* @__PURE__ */ new Map(), 1);
-		const { outcomeFails } = await import("./wait-B3MPpGsS.js");
+		const { outcomeFails } = await import("./wait-BX455kUI.js");
 		this.process.exitCode = outcomes.some(outcomeFails) ? 1 : 0;
 	} catch (error) {
 		if (!(error instanceof CiWorkflowError)) throw error;
@@ -1749,6 +1918,613 @@ Example:
 		}
 	},
 	func: gatesStatusHandler
+});
+
+//#endregion
+//#region src/commands/gates/add.ts
+/** `levr gates add <file>` (ENG-20338, plan ENG-20287 D5.5). */
+const gatesAddCommand = buildCommand({
+	docs: {
+		brief: "Add a gate to a gate file",
+		fullDescription: `Append a gate to a gate file, keeping its comments, and write it
+atomically. A duplicate id or an invalid gate is refused and the file is
+left unchanged.
+
+Example:
+  levr gates add D1.gates.yaml --id g02 --name "Service wired" \\
+    --technique pattern --type file_contains \\
+    --params '{"path":"src/app.ts","keywords":["WidgetService"]}' --expected ">= 1"`
+	},
+	parameters: {
+		positional: {
+			kind: "tuple",
+			parameters: [{
+				parse: String,
+				brief: "Gate file",
+				placeholder: "file",
+				optional: false
+			}]
+		},
+		flags: {
+			id: {
+				kind: "parsed",
+				parse: String,
+				brief: "Gate id (g02)",
+				placeholder: "id"
+			},
+			name: {
+				kind: "parsed",
+				parse: String,
+				brief: "Gate name",
+				placeholder: "name"
+			},
+			technique: {
+				kind: "parsed",
+				parse: String,
+				brief: "presence | pattern | structure | semantic | execution | state",
+				placeholder: "technique"
+			},
+			type: {
+				kind: "parsed",
+				parse: String,
+				brief: "Gate type (file_exists)",
+				placeholder: "type"
+			},
+			params: {
+				kind: "parsed",
+				parse: String,
+				brief: "Params as a JSON object",
+				placeholder: "json"
+			},
+			expected: {
+				kind: "parsed",
+				parse: String,
+				brief: "Expected result",
+				placeholder: "text",
+				optional: true
+			},
+			description: {
+				kind: "parsed",
+				parse: String,
+				brief: "Gate description",
+				placeholder: "text",
+				optional: true
+			},
+			advisory: {
+				kind: "parsed",
+				parse: String,
+				brief: "Make the gate advisory (required: false) for this reason",
+				placeholder: "reason",
+				optional: true
+			}
+		}
+	},
+	func: async function(flags, file) {
+		const { addGateToFile } = await import("./gateFileHandler-DNU0RZtw.js");
+		addGateToFile.call(this, flags, file);
+	}
+});
+
+//#endregion
+//#region src/commands/gates/deploy.ts
+/**
+* `levr gates deploy <file...>` (ENG-20338, plan ENG-20287 D5.4, D5.11):
+* send gate files (or a legacy plan's gate tables) through the SDK deploy
+* op. The request body is never printed.
+*/
+const gatesDeployCommand = buildCommand({
+	docs: {
+		brief: "Deploy gate files (or a legacy plan) to their issues",
+		fullDescription: `Send each gate file's text, unchanged, to the deploy-gates API and
+print the result: counts, warnings, refused rows, and changes the server
+deferred or revoked. The request body is never printed. To run the gates
+after a deploy, use levr gates run.
+
+--sync removes the gates of each issue that no gate in its file matches
+(a partial file, from pull --partial, is refused with --sync). A file with
+no gates under --sync would remove every gate on its issue, so it is
+refused unless --remove-all says that is meant (or --dry-run). --dry-run
+plans everything and writes nothing. --change-reason is required by the
+server to change, make advisory or withdraw a gate that has been run.
+
+--plan <plan.md> --issue-map D1=ENG-1,D2=ENG-2 deploys a legacy plan's
+markdown gate tables, resolving {this_issue_uuid}, {deliverable_issue_uuid}
+and {dN_uuid} from the issue map. On an issue the old gate parser deployed,
+run with --dry-run --sync first: per-row gates replace its clustered tests.
+
+Exit code 0 only when the deploy committed (or, with --dry-run, planned
+without committing) and no row was skipped; else 1.
+
+Examples:
+  levr gates deploy deliverables/*.gates.yaml
+  levr gates deploy --sync --dry-run deliverables/D1.gates.yaml
+  levr gates deploy --plan plan.md --issue-map D1=ENG-1,D2=ENG-2`
+	},
+	parameters: {
+		positional: {
+			kind: "array",
+			parameter: {
+				parse: String,
+				brief: "Gate files to deploy",
+				placeholder: "file"
+			}
+		},
+		flags: {
+			sync: {
+				kind: "boolean",
+				default: false,
+				brief: "Remove each issue's gates that its file no longer declares"
+			},
+			"dry-run": {
+				kind: "boolean",
+				default: false,
+				brief: "Plan the deploy and write nothing"
+			},
+			"remove-all": {
+				kind: "boolean",
+				default: false,
+				brief: "With --sync: allow a file with no gates, removing every gate on its issue"
+			},
+			"change-reason": {
+				kind: "parsed",
+				parse: String,
+				brief: "Why a run or verified gate changes (sent as change_reason)",
+				placeholder: "text",
+				optional: true
+			},
+			plan: {
+				kind: "parsed",
+				parse: String,
+				brief: "A legacy single-file plan whose markdown gate tables to deploy",
+				placeholder: "plan.md",
+				optional: true
+			},
+			"issue-map": {
+				kind: "parsed",
+				parse: String,
+				brief: "With --plan: D1=ENG-1,D2=ENG-2,...",
+				placeholder: "map",
+				optional: true
+			},
+			"workspace-id": {
+				kind: "parsed",
+				parse: String,
+				brief: "Workspace ID (see levr gates run --help)",
+				placeholder: "uuid",
+				optional: true
+			}
+		},
+		aliases: { w: "workspace-id" }
+	},
+	func: async function(flags, ...files) {
+		const { deployGateFiles, gatesDeployHandler } = await import("./gateFileHandler-DNU0RZtw.js");
+		if (flags.plan === void 0 && flags["issue-map"] === void 0) {
+			await deployGateFiles.call(this, flags, files);
+			return;
+		}
+		await gatesDeployHandler.call(this, flags, ...files);
+	}
+});
+
+//#endregion
+//#region src/commands/gates/edit.ts
+/** `levr gates edit <file> <id>` (ENG-20338, plan ENG-20287 D5.5). */
+const gatesEditCommand = buildCommand({
+	docs: {
+		brief: "Change fields of a gate in a gate file",
+		fullDescription: `Change the named fields of the gate with <id>, keeping comments and
+every other field, and write the file atomically. An unknown id or an
+invalid result is refused and the file is left unchanged.
+
+Example:
+  levr gates edit D1.gates.yaml g02 --expected ">= 2"
+  levr gates edit D1.gates.yaml g03 --advisory "heuristic only"`
+	},
+	parameters: {
+		positional: {
+			kind: "tuple",
+			parameters: [{
+				parse: String,
+				brief: "Gate file",
+				placeholder: "file",
+				optional: false
+			}, {
+				parse: String,
+				brief: "Gate id",
+				placeholder: "id",
+				optional: false
+			}]
+		},
+		flags: {
+			name: {
+				kind: "parsed",
+				parse: String,
+				brief: "New name",
+				placeholder: "name",
+				optional: true
+			},
+			description: {
+				kind: "parsed",
+				parse: String,
+				brief: "New description",
+				placeholder: "text",
+				optional: true
+			},
+			technique: {
+				kind: "parsed",
+				parse: String,
+				brief: "New technique",
+				placeholder: "technique",
+				optional: true
+			},
+			type: {
+				kind: "parsed",
+				parse: String,
+				brief: "New gate type",
+				placeholder: "type",
+				optional: true
+			},
+			params: {
+				kind: "parsed",
+				parse: String,
+				brief: "New params (JSON object; replaces all params)",
+				placeholder: "json",
+				optional: true
+			},
+			expected: {
+				kind: "parsed",
+				parse: String,
+				brief: "New expected result",
+				placeholder: "text",
+				optional: true
+			},
+			advisory: {
+				kind: "parsed",
+				parse: String,
+				brief: "Make the gate advisory for this reason",
+				placeholder: "reason",
+				optional: true
+			},
+			required: {
+				kind: "boolean",
+				optional: true,
+				brief: "Make the gate required (clears advisory_reason)"
+			}
+		}
+	},
+	func: async function(flags, file, id) {
+		const { editGateInFile } = await import("./gateFileHandler-DNU0RZtw.js");
+		editGateInFile.call(this, flags, file, id);
+	}
+});
+
+//#endregion
+//#region src/commands/gates/init.ts
+/**
+* `levr gates init <file>` (ENG-20338, plan ENG-20287 D5.2): a gate file v1
+* skeleton. It refuses an existing file, always: no flag replaces one.
+*/
+const gatesInitCommand = buildCommand({
+	docs: {
+		brief: "Write a new gate file skeleton",
+		fullDescription: `Write a gate file v1 skeleton (with the yaml-language-server schema
+comment) at <file>. An existing file is never replaced: edit it with
+levr gates add / edit / remove instead.
+
+Example:
+  levr gates init deliverables/D1.gates.yaml --issue ENG-50 --deliverable D1`
+	},
+	parameters: {
+		positional: {
+			kind: "tuple",
+			parameters: [{
+				parse: String,
+				brief: "Gate file to create",
+				placeholder: "file",
+				optional: false
+			}]
+		},
+		flags: {
+			issue: {
+				kind: "parsed",
+				parse: String,
+				brief: "Issue identifier (ENG-50) or UUID; set it later with set-issue",
+				placeholder: "issue",
+				optional: true
+			},
+			deliverable: {
+				kind: "parsed",
+				parse: String,
+				brief: "Plan-local deliverable key (D1)",
+				placeholder: "Dn",
+				optional: true
+			}
+		}
+	},
+	func: async function(flags, file) {
+		const { initGateFile } = await import("./gateFileHandler-DNU0RZtw.js");
+		initGateFile.call(this, flags, file);
+	}
+});
+
+//#endregion
+//#region src/commands/gates/pull.ts
+/** `levr gates pull <issue>` (ENG-20338, plan ENG-20287 D5.7). */
+const gatesPullCommand = buildCommand({
+	docs: {
+		brief: "Write an issue's deployed gates as a gate file",
+		fullDescription: `Read an issue's deployed gates as a gate file v1 and write it to --out
+(or print it). When some gates cannot be held by a gate file, they are
+listed and nothing is written, unless --partial: then the rest is written
+marked partial: true, which deploy --sync refuses. A clustered test the
+server exports one gate per step is listed as "<name> → N gates".
+
+--out is never replaced without --force.
+
+Example:
+  levr gates pull ENG-50 --out deliverables/D1.gates.yaml`
+	},
+	parameters: {
+		positional: {
+			kind: "tuple",
+			parameters: [{
+				parse: String,
+				brief: "Issue identifier (ENG-50) or UUID",
+				placeholder: "issue",
+				optional: false
+			}]
+		},
+		flags: {
+			out: {
+				kind: "parsed",
+				parse: String,
+				brief: "File to write (default: print to stdout)",
+				placeholder: "file",
+				optional: true
+			},
+			partial: {
+				kind: "boolean",
+				default: false,
+				brief: "Write the exportable gates, marked partial: true"
+			},
+			force: {
+				kind: "boolean",
+				default: false,
+				brief: "Replace an existing --out file"
+			},
+			"workspace-id": {
+				kind: "parsed",
+				parse: String,
+				brief: "Workspace ID (see levr gates run --help)",
+				placeholder: "uuid",
+				optional: true
+			}
+		},
+		aliases: { w: "workspace-id" }
+	},
+	func: async function(flags, issue) {
+		const { pullGateFile } = await import("./gateFileHandler-DNU0RZtw.js");
+		await pullGateFile.call(this, flags, issue);
+	}
+});
+
+//#endregion
+//#region src/commands/gates/remove.ts
+/** `levr gates remove <file> <id>` (ENG-20338, plan ENG-20287 D5.5). */
+const gatesRemoveCommand = buildCommand({
+	docs: {
+		brief: "Remove a gate from a gate file",
+		fullDescription: `Remove the gate with <id> from the file and write it atomically. It is
+removed from the issue at the next levr gates deploy --sync.
+
+Example:
+  levr gates remove D1.gates.yaml g04`
+	},
+	parameters: {
+		positional: {
+			kind: "tuple",
+			parameters: [{
+				parse: String,
+				brief: "Gate file",
+				placeholder: "file",
+				optional: false
+			}, {
+				parse: String,
+				brief: "Gate id",
+				placeholder: "id",
+				optional: false
+			}]
+		},
+		flags: {}
+	},
+	func: async function(_flags, file, id) {
+		const { removeGateFromFile } = await import("./gateFileHandler-DNU0RZtw.js");
+		removeGateFromFile.call(this, {}, file, id);
+	}
+});
+
+//#endregion
+//#region src/commands/gates/render.ts
+/** `levr gates render <file>` (ENG-20338, plan ENG-20287 D5.8). */
+const gatesRenderCommand = buildCommand({
+	docs: { brief: "Print a gate file as a markdown gate table" },
+	parameters: {
+		positional: {
+			kind: "tuple",
+			parameters: [{
+				parse: String,
+				brief: "Gate file",
+				placeholder: "file",
+				optional: false
+			}]
+		},
+		flags: {}
+	},
+	func: async function(_flags, file) {
+		const { renderGateFile } = await import("./gateFileHandler-DNU0RZtw.js");
+		renderGateFile.call(this, {}, file);
+	}
+});
+
+//#endregion
+//#region src/commands/gates/schema.ts
+/** `levr gates schema` (ENG-20338, plan ENG-20287 D5.8). */
+const gatesSchemaCommand = buildCommand({
+	docs: { brief: "Print the gate file v1 JSON Schema" },
+	parameters: {
+		positional: {
+			kind: "tuple",
+			parameters: []
+		},
+		flags: {}
+	},
+	func: async function() {
+		const { printGateFileSchema } = await import("./gateFileHandler-DNU0RZtw.js");
+		printGateFileSchema.call(this, {});
+	}
+});
+
+//#endregion
+//#region src/commands/gates/set-issue.ts
+/**
+* `levr gates set-issue <file...> --issue ENG-n` (ENG-20338, plan ENG-20287
+* D5.2, review R1 C27): stamp gate files written before their issue existed.
+*/
+const gatesSetIssueCommand = buildCommand({
+	docs: {
+		brief: "Set the issue of one or more gate files",
+		fullDescription: `Set or replace the file-level issue of each gate file, keeping its
+comments and key order, and write it atomically.
+
+Example:
+  levr gates set-issue deliverables/D1.gates.yaml --issue ENG-50`
+	},
+	parameters: {
+		positional: {
+			kind: "array",
+			parameter: {
+				parse: String,
+				brief: "Gate files to stamp",
+				placeholder: "file"
+			}
+		},
+		flags: { issue: {
+			kind: "parsed",
+			parse: String,
+			brief: "Issue identifier (ENG-50) or UUID",
+			placeholder: "issue"
+		} }
+	},
+	func: async function(flags, ...files) {
+		const { setGateFileIssue } = await import("./gateFileHandler-DNU0RZtw.js");
+		setGateFileIssue.call(this, flags, ...files);
+	}
+});
+
+//#endregion
+//#region src/commands/gates/validate.ts
+/**
+* `levr gates validate <file...>` (ENG-20338, plan ENG-20287 D5.3): check
+* gate files offline, and with `--online` against the server's registry as
+* a dry-run deploy that writes nothing.
+*/
+const gatesValidateCommand = buildCommand({
+	docs: {
+		brief: "Check gate files (offline, or against the server with --online)",
+		fullDescription: `Parse and validate each gate file offline and print every error as
+file:line:col message. --online then sends the files to the server as a
+dry-run deploy (dry_run: true, nothing is written) and prints its warnings
+and refusals.
+
+Exit code 1 on any error or refusal; else 0.
+
+Examples:
+  levr gates validate deliverables/*.gates.yaml
+  levr gates validate --online --min-gates 12 --require-techniques D1.gates.yaml`
+	},
+	parameters: {
+		positional: {
+			kind: "array",
+			parameter: {
+				parse: String,
+				brief: "Gate files to check",
+				placeholder: "file"
+			}
+		},
+		flags: {
+			online: {
+				kind: "boolean",
+				default: false,
+				brief: "Also check against the server (a dry-run deploy)"
+			},
+			"min-gates": {
+				kind: "parsed",
+				parse: numberParser,
+				brief: "Fewest gates each file must carry",
+				placeholder: "n",
+				optional: true
+			},
+			"require-techniques": {
+				kind: "boolean",
+				default: false,
+				brief: "Require presence, pattern, structure, semantic and execution gates"
+			},
+			"workspace-id": {
+				kind: "parsed",
+				parse: String,
+				brief: "Workspace ID for --online (see levr gates run --help)",
+				placeholder: "uuid",
+				optional: true
+			}
+		},
+		aliases: { w: "workspace-id" }
+	},
+	func: async function(flags, ...files) {
+		const { validateGateFiles } = await import("./gateFileHandler-DNU0RZtw.js");
+		await validateGateFiles.call(this, flags, ...files);
+	}
+});
+
+//#endregion
+//#region src/commands/plan/index-command.ts
+/** `levr plan index <dir> [--check]` (ENG-20338, plan ENG-20287 D5.9). */
+const planIndexCommand = buildCommand({
+	docs: {
+		brief: "Regenerate a plan bundle's index files",
+		fullDescription: `Write index.md and deliverables/index.md of a plan bundle from its
+overview and deliverables (OKF v0.3). An output that would land outside the
+bundle (a symlinked deliverables/ or index.md) is refused and nothing is
+written.
+
+--check writes nothing and exits 1 when either file differs from what would
+be written, when a deliverable's x-levr-issue differs from its gate
+file's issue, when its x-levr-gates file does not exist, or when that gate
+file has no issue while x-levr-issue is declared.
+
+Examples:
+  levr plan index specs/plans/my-plan
+  levr plan index --check specs/plans/my-plan`
+	},
+	parameters: {
+		positional: {
+			kind: "tuple",
+			parameters: [{
+				parse: String,
+				brief: "Plan bundle directory",
+				placeholder: "dir",
+				optional: false
+			}]
+		},
+		flags: { check: {
+			kind: "boolean",
+			default: false,
+			brief: "Exit 1 when the index files are stale; write nothing"
+		} }
+	},
+	func: async function(flags, dir) {
+		const { planIndex } = await import("./planIndexHandler-CZSEIp5C.js");
+		planIndex.call(this, flags, dir);
+	}
 });
 
 //#endregion
@@ -1860,7 +2636,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { attachHandler } = await import("./attachHandler-B1JYSMrI.js");
+		const { attachHandler } = await import("./attachHandler-bOukGMEh.js");
 		return attachHandler;
 	}
 });
@@ -1936,7 +2712,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { resultAppendHandler } = await import("./appendHandler-CF-_s4gD.js");
+		const { resultAppendHandler } = await import("./appendHandler-wfM6olhh.js");
 		return resultAppendHandler;
 	}
 });
@@ -2017,7 +2793,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { rulesCheckHandler } = await import("./checkHandler-DeAEukf4.js");
+		const { rulesCheckHandler } = await import("./checkHandler-CK6FuSo5.js");
 		return rulesCheckHandler;
 	}
 });
@@ -2095,7 +2871,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { rulesImportHandler } = await import("./importHandler-DrtMQ5wM.js");
+		const { rulesImportHandler } = await import("./importHandler-ELfDPIUF.js");
 		return rulesImportHandler;
 	}
 });
@@ -2174,7 +2950,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { rulesWriteHandler } = await import("./writeHandler-DF0GnalG.js");
+		const { rulesWriteHandler } = await import("./writeHandler-StXtrxzX.js");
 		return rulesWriteHandler;
 	}
 });
@@ -2198,15 +2974,28 @@ const workspaceRoutes = buildRouteMap({
 	},
 	docs: { brief: "Manage workspace selection" }
 });
+const gatesBindingsRoutes = buildRouteMap({
+	routes: {
+		add: gatesBindingsAddCommand,
+		export: gatesBindingsExportCommand,
+		import: gatesBindingsImportCommand,
+		set: gatesBindingsSetCommand
+	},
+	docs: { brief: "Export, import, add or set the workspace's gate configuration" }
+});
 const gatesRoutes = buildRouteMap({
 	routes: {
-		bindings: buildRouteMap({
-			routes: {
-				export: gatesBindingsExportCommand,
-				import: gatesBindingsImportCommand
-			},
-			docs: { brief: "Export or import the workspace's gate configuration" }
-		}),
+		add: gatesAddCommand,
+		deploy: gatesDeployCommand,
+		edit: gatesEditCommand,
+		init: gatesInitCommand,
+		pull: gatesPullCommand,
+		remove: gatesRemoveCommand,
+		render: gatesRenderCommand,
+		schema: gatesSchemaCommand,
+		"set-issue": gatesSetIssueCommand,
+		validate: gatesValidateCommand,
+		bindings: gatesBindingsRoutes,
 		"changed-coverage": gatesChangedCoverageCommand,
 		"ci-run": gatesCiRunCommand,
 		"dependency-audit": gatesDependencyAuditCommand,
@@ -2218,7 +3007,7 @@ const gatesRoutes = buildRouteMap({
 		status: gatesStatusCommand,
 		wait: gatesWaitCommand
 	},
-	docs: { brief: "Run an issue's gates and report the raw results" }
+	docs: { brief: "Author, deploy and run an issue's gates" }
 });
 const resultRoutes = buildRouteMap({
 	routes: { append: resultAppendCommand },
@@ -2236,6 +3025,10 @@ const rulesRoutes = buildRouteMap({
 	},
 	docs: { brief: "Check, write and import the rule tags in md files" }
 });
+const planRoutes = buildRouteMap({
+	routes: { index: planIndexCommand },
+	docs: { brief: "Work with plan bundles" }
+});
 const routes = buildRouteMap({
 	routes: {
 		mcp: buildRouteMap({
@@ -2245,6 +3038,7 @@ const routes = buildRouteMap({
 		auth: authRoutes,
 		workspace: workspaceRoutes,
 		gates: gatesRoutes,
+		plan: planRoutes,
 		push: pushCommand,
 		import: importCommand,
 		export: exportCommand,
@@ -2424,7 +3218,7 @@ else if (argv.length === 0 && shouldRunOnboarding({
 	stdinIsTTY: process.stdin.isTTY,
 	stdoutIsTTY: process.stdout.isTTY
 })) {
-	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-CULGXQz_.js");
+	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-DgH-hQoL.js");
 	process.exitCode = await runOnboarding(await liveOnboardingDeps(process));
 } else {
 	let savedExitCode;

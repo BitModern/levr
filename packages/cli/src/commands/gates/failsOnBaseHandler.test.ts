@@ -650,7 +650,9 @@ describe('executeFailsOnBase — environment errors exit 2, never 0', () => {
   });
 
   it('a test or workspace outside the repository (F-006)', async () => {
-    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'fob-outside-'));
+    const outside = fs.mkdtempSync(
+      path.join(fs.realpathSync(os.tmpdir()), 'fob-outside-'),
+    );
     try {
       fs.writeFileSync(path.join(outside, 'x.spec.ts'), '');
       const t = await run(
@@ -1090,7 +1092,9 @@ describe('executeFailsOnBase — what reaches the base worktree', () => {
   });
 
   it('exits 2, and writes nothing outside, when a test-side path crosses a directory symlink committed at base (F-049)', async () => {
-    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'fob-outside-'));
+    const outside = fs.mkdtempSync(
+      path.join(fs.realpathSync(os.tmpdir()), 'fob-outside-'),
+    );
     try {
       fs.writeFileSync(path.join(outside, 'x.json'), 'precious\n');
       const link = path.join(repo.root, 'apps/api/src/__fixtures__');
@@ -1177,7 +1181,7 @@ describe('executeFailsOnBase — what reaches the base worktree', () => {
   it('sweeps a base worktree left by a killed run, and keeps a live one (F-004)', async () => {
     const make = (pid: string) => {
       const owner = fs.mkdtempSync(
-        path.join(os.tmpdir(), 'levr-fails-on-base-'),
+        path.join(fs.realpathSync(os.tmpdir()), 'levr-fails-on-base-'),
       );
       fs.writeFileSync(path.join(owner, 'owner.pid'), pid);
       repo.git('worktree', 'add', '--detach', path.join(owner, 'base'), 'HEAD');
@@ -1198,7 +1202,9 @@ describe('executeFailsOnBase — what reaches the base worktree', () => {
   });
 
   it('a stale leftover whose removal throws still loses its temp dir, and never changes the verdict (gate G12)', async () => {
-    const owner = fs.mkdtempSync(path.join(os.tmpdir(), 'levr-fails-on-base-'));
+    const owner = fs.mkdtempSync(
+      path.join(fs.realpathSync(os.tmpdir()), 'levr-fails-on-base-'),
+    );
     fs.writeFileSync(path.join(owner, 'owner.pid'), '999999999');
     const stale = path.join(owner, 'base');
     repo.git('worktree', 'add', '--detach', stale, 'HEAD');
@@ -1237,7 +1243,9 @@ describe('executeFailsOnBase — what reaches the base worktree', () => {
   it('sweeps only its own dead base worktrees (F-018)', async () => {
     const made: string[] = [];
     const make = (dirName: string, leaf: string, pid: string | null) => {
-      const owner = fs.mkdtempSync(path.join(os.tmpdir(), dirName));
+      const owner = fs.mkdtempSync(
+        path.join(fs.realpathSync(os.tmpdir()), dirName),
+      );
       made.push(owner);
       if (pid !== null) fs.writeFileSync(path.join(owner, 'owner.pid'), pid);
       repo.git('worktree', 'add', '--detach', path.join(owner, leaf), 'HEAD');
@@ -1256,7 +1264,9 @@ describe('executeFailsOnBase — what reaches the base worktree', () => {
     const garbled = make('levr-fails-on-base-', 'base', 'not-a-pid');
     // Our prefix and leaf with a dead owner, but not directly in the temp
     // dir: never ours, kept (F-005 r3).
-    const nest = fs.mkdtempSync(path.join(os.tmpdir(), 'fob-nest-'));
+    const nest = fs.mkdtempSync(
+      path.join(fs.realpathSync(os.tmpdir()), 'fob-nest-'),
+    );
     made.push(nest);
     const nestedOwner = path.join(nest, 'levr-fails-on-base-x');
     fs.mkdirSync(nestedOwner);
@@ -1288,7 +1298,9 @@ describe('executeFailsOnBase — what reaches the base worktree', () => {
   });
 
   it('keeps the registration of another worktree whose directory is unreachable right now (F-034)', async () => {
-    const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'fob-unmounted-'));
+    const parent = fs.mkdtempSync(
+      path.join(fs.realpathSync(os.tmpdir()), 'fob-unmounted-'),
+    );
     const tree = path.join(parent, 'wt');
     const away = path.join(parent, 'wt-away');
     repo.git('worktree', 'add', '--detach', tree, 'HEAD');

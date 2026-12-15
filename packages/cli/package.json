@@ -1,6 +1,6 @@
 {
   "name": "@levr-one/cli",
-  "version": "0.14.1",
+  "version": "0.14.2",
   "description": "The command-line interface for Levr",
   "type": "module",
   "license": "MIT",
@@ -37,6 +37,7 @@
     "ora": "^9.0.0",
     "smol-toml": "^1.8.0",
     "stream-json": "^1.9.1",
+    "yaml": "^2.9.0",
     "zod": "^3.25.0"
   },
   "devDependencies": {

@@ -38,6 +38,10 @@ import {
   type ReadRepoFile,
   type SlotProposal,
 } from './setup-detect.js';
+import {
+  configuredChangeLines,
+  type ConfiguredChanges,
+} from './configured-changes.js';
 
 /**
  * [issue:internal] `levr gates setup` (plan internal D7).
@@ -733,6 +737,14 @@ async function runSetup(
     (preview?.body as { bindings?: PlannedRow[] })?.bindings ?? [];
   out.push('Dry run:');
   printPlan(previewRows);
+  // [issue:internal] Which deployed gates the write would make runnable,
+  // or stop: shown with the plan, before the question that writes it.
+  out.push(
+    ...configuredChangeLines({
+      ...(preview?.body as ConfiguredChanges | undefined),
+      dry_run: true,
+    }),
+  );
   const differsIn = (rows: PlannedRow[]) =>
     rows.filter((r) => r.action === 'differs').length;
   const reportDiffers = (rows: PlannedRow[]) => {
@@ -772,6 +784,13 @@ async function runSetup(
   printPlan(appliedRows);
   out.push(
     `# Applied: ${appliedRows.filter((r) => r.applied).length} row(s) written.`,
+  );
+  // [issue:internal] Which deployed gates the write made runnable, or stopped.
+  out.push(
+    ...configuredChangeLines({
+      ...(applied?.body as ConfiguredChanges | undefined),
+      dry_run: false,
+    }),
   );
 
   // 7. Read back: every written binding present, nested and equal.

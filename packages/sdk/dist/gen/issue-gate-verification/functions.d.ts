@@ -5,6 +5,9 @@ import type {
   IssueGateVerificationGateStatusV1Data,
   IssueGateVerificationGateStatusV1Responses,
   IssueGateVerificationGateStatusV1Errors,
+  IssueGateVerificationGateFileV1Data,
+  IssueGateVerificationGateFileV1Responses,
+  IssueGateVerificationGateFileV1Errors,
   IssueGateVerificationVerifyGatesV1Data,
   IssueGateVerificationVerifyGatesV1Responses,
   IssueGateVerificationVerifyGatesV1Errors,
@@ -17,12 +20,20 @@ import type {
   IssueGateVerificationReleaseGateClaimV1Data,
   IssueGateVerificationReleaseGateClaimV1Responses,
   IssueGateVerificationReleaseGateClaimV1Errors,
+  IssueGateVerificationDeployGatesV1Data,
+  IssueGateVerificationDeployGatesV1Responses,
+  IssueGateVerificationDeployGatesV1Errors,
 } from './types.js';
 
 /** GET /v1/issue/{id}/gate-status */
 export declare const issueGateVerificationGateStatusV1: <ThrowOnError extends boolean = false>(
   options?: Options<IssueGateVerificationGateStatusV1Data, ThrowOnError>,
 ) => import('../../runtime/types.js').RequestResult<IssueGateVerificationGateStatusV1Responses, IssueGateVerificationGateStatusV1Errors, ThrowOnError>;
+
+/** GET /v1/issue/{id}/gate-file */
+export declare const issueGateVerificationGateFileV1: <ThrowOnError extends boolean = false>(
+  options?: Options<IssueGateVerificationGateFileV1Data, ThrowOnError>,
+) => import('../../runtime/types.js').RequestResult<IssueGateVerificationGateFileV1Responses, IssueGateVerificationGateFileV1Errors, ThrowOnError>;
 
 /** POST /v1/issue/{id}/verify-gates */
 export declare const issueGateVerificationVerifyGatesV1: <ThrowOnError extends boolean = false>(
@@ -43,4 +54,9 @@ export declare const issueGateVerificationClaimGateAttemptV1: <ThrowOnError exte
 export declare const issueGateVerificationReleaseGateClaimV1: <ThrowOnError extends boolean = false>(
   options: Options<IssueGateVerificationReleaseGateClaimV1Data, ThrowOnError>,
 ) => import('../../runtime/types.js').RequestResult<IssueGateVerificationReleaseGateClaimV1Responses, IssueGateVerificationReleaseGateClaimV1Errors, ThrowOnError>;
+
+/** POST /v1/issue/deploy-gates */
+export declare const issueGateVerificationDeployGatesV1: <ThrowOnError extends boolean = false>(
+  options: Options<IssueGateVerificationDeployGatesV1Data, ThrowOnError>,
+) => import('../../runtime/types.js').RequestResult<IssueGateVerificationDeployGatesV1Responses, IssueGateVerificationDeployGatesV1Errors, ThrowOnError>;
 

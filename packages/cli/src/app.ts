@@ -13,6 +13,10 @@ import { selectCommand } from './commands/workspace/select.js';
 import { currentCommand } from './commands/workspace/current.js';
 import { gatesBindingsExportCommand } from './commands/gates/bindings-export.js';
 import { gatesBindingsImportCommand } from './commands/gates/bindings-import.js';
+import {
+  gatesBindingsAddCommand,
+  gatesBindingsSetCommand,
+} from './commands/gates/bindings-set.js';
 import { gatesCiRunCommand } from './commands/gates/ci-run.js';
 import { gatesChangedCoverageCommand } from './commands/gates/changed-coverage.js';
 import { gatesDependencyAuditCommand } from './commands/gates/dependency-audit.js';
@@ -23,6 +27,17 @@ import { gatesRunCommand } from './commands/gates/run.js';
 import { gatesSetupCommand } from './commands/gates/setup.js';
 import { gatesStatusCommand } from './commands/gates/status.js';
 import { gatesWaitCommand } from './commands/gates/wait.js';
+import { gatesAddCommand } from './commands/gates/add.js';
+import { gatesDeployCommand } from './commands/gates/deploy.js';
+import { gatesEditCommand } from './commands/gates/edit.js';
+import { gatesInitCommand } from './commands/gates/init.js';
+import { gatesPullCommand } from './commands/gates/pull.js';
+import { gatesRemoveCommand } from './commands/gates/remove.js';
+import { gatesRenderCommand } from './commands/gates/render.js';
+import { gatesSchemaCommand } from './commands/gates/schema.js';
+import { gatesSetIssueCommand } from './commands/gates/set-issue.js';
+import { gatesValidateCommand } from './commands/gates/validate.js';
+import { planIndexCommand } from './commands/plan/index-command.js';
 import { attachCommand } from './commands/attach.js';
 import { resultAppendCommand } from './commands/result/append.js';
 import { rulesCheckCommand } from './commands/rules/check.js';
@@ -56,17 +71,31 @@ const workspaceRoutes = buildRouteMap({
 // internal D8.3: a workspace's gate configuration as one JSON file.
 const gatesBindingsRoutes = buildRouteMap({
   routes: {
+    // internal: one binding from the command line.
+    add: gatesBindingsAddCommand,
     export: gatesBindingsExportCommand,
     import: gatesBindingsImportCommand,
+    set: gatesBindingsSetCommand,
   },
   docs: {
-    brief: "Export or import the workspace's gate configuration",
+    brief: "Export, import, add or set the workspace's gate configuration",
   },
 });
 
 // internal F — the supported runner for a deliverable's gate local_commands.
 const gatesRoutes = buildRouteMap({
   routes: {
+    // internal (plan internal D5): author, check, deploy and edit gate files.
+    add: gatesAddCommand,
+    deploy: gatesDeployCommand,
+    edit: gatesEditCommand,
+    init: gatesInitCommand,
+    pull: gatesPullCommand,
+    remove: gatesRemoveCommand,
+    render: gatesRenderCommand,
+    schema: gatesSchemaCommand,
+    'set-issue': gatesSetIssueCommand,
+    validate: gatesValidateCommand,
     bindings: gatesBindingsRoutes,
     // internal D4: the changed_line_coverage and dependency_audit runners.
     'changed-coverage': gatesChangedCoverageCommand,
@@ -85,7 +114,7 @@ const gatesRoutes = buildRouteMap({
     wait: gatesWaitCommand,
   },
   docs: {
-    brief: "Run an issue's gates and report the raw results",
+    brief: "Author, deploy and run an issue's gates",
   },
 });
 
@@ -122,6 +151,16 @@ const rulesRoutes = buildRouteMap({
   },
 });
 
+// internal (plan internal D5.9): plan bundle tooling.
+const planRoutes = buildRouteMap({
+  routes: {
+    index: planIndexCommand,
+  },
+  docs: {
+    brief: 'Work with plan bundles',
+  },
+});
+
 const mcpRoutes = buildRouteMap({
   routes: {
     add: mcpAddCommand,
@@ -137,6 +176,7 @@ const routes = buildRouteMap({
     auth: authRoutes,
     workspace: workspaceRoutes,
     gates: gatesRoutes,
+    plan: planRoutes,
     push: pushCommand,
     import: importCommand,
     // internal D8: streamed export of tests, issues, runs and data sets.

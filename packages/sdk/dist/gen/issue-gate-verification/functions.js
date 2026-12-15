@@ -16,6 +16,20 @@ export const issueGateVerificationGateStatusV1 = (options) => {
   });
 };
 
+/** GET /v1/issue/{id}/gate-file */
+export const issueGateVerificationGateFileV1 = (options) => {
+  return (options?.client ?? _client).get({
+    security: [
+      {
+        scheme: 'bearer',
+        type: 'http',
+      },
+    ],
+    url: '/v1/issue/{id}/gate-file',
+    ...options,
+  });
+};
+
 /** POST /v1/issue/{id}/verify-gates */
 export const issueGateVerificationVerifyGatesV1 = (options) => {
   return (options?.client ?? _client).post({
@@ -68,6 +82,20 @@ export const issueGateVerificationReleaseGateClaimV1 = (options) => {
       },
     ],
     url: '/v1/issue/{id}/gate-claims/release',
+    ...options,
+  });
+};
+
+/** POST /v1/issue/deploy-gates */
+export const issueGateVerificationDeployGatesV1 = (options) => {
+  return (options?.client ?? _client).post({
+    security: [
+      {
+        scheme: 'bearer',
+        type: 'http',
+      },
+    ],
+    url: '/v1/issue/deploy-gates',
     ...options,
   });
 };
