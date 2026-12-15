@@ -191,8 +191,21 @@ describe('backendUrlForLevrMcp', () => {
     'https://ai.levr.now/api/v1/mcp/w/bitmodern5/',
     'https://ai.levr.now/api/v1/mcp/browser',
     'https://ai.levr.now/api/v1/mcp/browser/w/bitmodern5',
+    // internal: the levr-test-pilot server's URLs.
+    'https://ai.levr.now/api/v1/mcp/test-pilot',
+    'https://ai.levr.now/api/v1/mcp/test-pilot/',
+    'https://ai.levr.now/api/v1/mcp/test-pilot/w/bitmodern5',
   ])('maps %s to the staging api host', (url) => {
     expect(backendUrlForLevrMcp(url)).toBe(PRESETS.staging.apiUrl);
+  });
+
+  // internal: test-pilot look-alikes are not the levr backend's URL: they
+  // key verbatim, never mapped to the preset api host.
+  it.each([
+    'https://ai.levr.now/api/v1/mcp/test-pilot-x',
+    'https://ai.levr.now/api/v1/mcp/test-pilot/w/a/tools',
+  ])('does not map the look-alike %s', (url) => {
+    expect(backendUrlForLevrMcp(url)).toBe(url);
   });
 
   it('keys a scoped worktree local like its unscoped url', () => {
