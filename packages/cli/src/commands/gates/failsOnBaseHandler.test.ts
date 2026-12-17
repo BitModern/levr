@@ -1891,21 +1891,25 @@ describe('executeFailsOnBase — real processes', () => {
     );
     repo.write(
       'node_modules/.bin/vitest',
-      `#!/bin/sh\nsleep 30 &\necho $! > '${pidFile}'\nwait\n`,
+      `#!/bin/sh\nsleep 30 &\necho $! > '${pidFile}.tmp'\nmv '${pidFile}.tmp' '${pidFile}'\nwait\n`,
     );
     fs.chmodSync(path.join(repo.root, 'node_modules/.bin/vitest'), 0o755);
     return pidFile;
   }
 
-  function gone(pidFile: string): boolean {
+  /**
+   * Polled (internal): the command sends the group SIGKILL and settles when
+   * the group's leader exits, but on a loaded machine another member can take
+   * a moment longer to die and be reaped.
+   */
+  async function expectGone(pidFile: string): Promise<void> {
     const pid = Number(fs.readFileSync(pidFile, 'utf8'));
     fs.rmSync(pidFile, { force: true });
-    try {
-      process.kill(pid, 0);
-      return false;
-    } catch {
-      return true;
-    }
+    expect(pid).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), {
+      timeout: 2000,
+      interval: 20,
+    });
   }
 
   it.each(['SIGINT', 'SIGTERM'] as const)(
@@ -1925,9 +1929,10 @@ describe('executeFailsOnBase — real processes', () => {
       expect(r.stderr).toContain('interrupted at base');
       expect(Date.now() - started).toBeLessThan(15_000);
       expect(worktrees()).toHaveLength(1);
-      expect(gone(pidFile)).toBe(true);
+      await expectGone(pidFile);
       expect(process.listenerCount(sig)).toBe(0);
     },
+    20_000,
   );
 
   it('settles on a timeout even when a process outside the group holds the output pipe (F-025 r4)', async () => {
@@ -1953,8 +1958,10 @@ describe('executeFailsOnBase — real processes', () => {
     try {
       const r = await run({ base: passed, head: passed }, {}, [], {
         test: undefined,
-        budgetMs: 1500,
+        // Covers the worktree setup and the start of the escaped process.
+        budgetMs: 4000,
       });
+      expect(fs.existsSync(escapedPidFile)).toBe(true);
       expect(r.exitCode).toBe(2);
       expect(r.stderr).toContain('timed out at base');
       expect(Date.now() - started).toBeLessThan(10_000);
@@ -1976,13 +1983,14 @@ describe('executeFailsOnBase — real processes', () => {
     const pidFile = sleepingVitest();
     const r = await run({ base: passed, head: passed }, {}, [], {
       test: undefined,
-      budgetMs: 1500,
+      // Covers the worktree setup too, which takes over 1 s on a loaded machine.
+      budgetMs: 4000,
     });
     expect(r.exitCode).toBe(2);
     expect(r.stderr).toContain('timed out at base');
     expect(worktrees()).toHaveLength(1);
-    expect(gone(pidFile)).toBe(true);
-  });
+    await expectGone(pidFile);
+  }, 20_000);
 
   it.each([
     ['a config with no project name', 'export default {};\n'],

@@ -2,9 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
-import { assertRustAnalyzer, type SymbolResolution } from '@levr/code-intel';
+import {
+  assertRustAnalyzer,
+  resolveTsToolchain,
+  type SymbolResolution,
+} from '@levr/code-intel';
 
 import { executeRefs, formatRefs, resolveScope } from './refsHandler.js';
 
@@ -96,6 +100,12 @@ describe('gates refs — usage and scope (exit 2)', () => {
 });
 
 describe('gates refs — TypeScript verdicts', () => {
+  // The engine loads the TypeScript compiler on its first call, which took most
+  // of the first verdict test's 5 s limit on a loaded CI runner (internal).
+  beforeAll(() => {
+    resolveTsToolchain(repoRoot);
+  });
+
   // On small fixtures, not on packages/db-core/src: scanning a real package
   // took ~1 s idle and 5.1 s on a loaded CI runner, past vitest's 5 s
   // default (internal). T1 covers a bundler package whose tsconfig is the
