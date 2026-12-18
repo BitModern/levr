@@ -22,6 +22,7 @@ import { gatesChangedCoverageCommand } from './commands/gates/changed-coverage.j
 import { gatesDependencyAuditCommand } from './commands/gates/dependency-audit.js';
 import { gatesFailsOnBaseCommand } from './commands/gates/fails-on-base.js';
 import { gatesInspectCommand } from './commands/gates/inspect.js';
+import { gatesMutationScoreCommand } from './commands/gates/mutation-score.js';
 import { gatesRefsCommand } from './commands/gates/refs.js';
 import { gatesRunCommand } from './commands/gates/run.js';
 import { gatesSetupCommand } from './commands/gates/setup.js';
@@ -105,6 +106,8 @@ const gatesRoutes = buildRouteMap({
     // internal: the fails_on_base gate's runner.
     'fails-on-base': gatesFailsOnBaseCommand,
     inspect: gatesInspectCommand,
+    // internal: the mutation_score gate's runner.
+    'mutation-score': gatesMutationScoreCommand,
     // internal D5: the symbol_referenced gate's runner.
     refs: gatesRefsCommand,
     run: gatesRunCommand,

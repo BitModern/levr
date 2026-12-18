@@ -97,6 +97,35 @@ function gitOrThrow(
   return r.stdout;
 }
 
+/**
+ * The files git sees under `pathspec` (`['--', ...specs]`, or `[]` for the
+ * whole repo): untracked ones not ignored by .gitignore, plus the tracked
+ * ones when `which` is 'all'. One listing for the change scope and for any
+ * gate that filters by --scope, so the two cannot disagree on what a new
+ * or an ignored file is.
+ */
+export function listFiles(
+  git: GitRunner,
+  root: string,
+  pathspec: readonly string[],
+  which: 'untracked' | 'all',
+): string[] {
+  return gitOrThrow(
+    git,
+    [
+      'ls-files',
+      '-z',
+      ...(which === 'all' ? ['--cached'] : []),
+      '--others',
+      '--exclude-standard',
+      ...pathspec,
+    ],
+    root,
+  )
+    .split('\0')
+    .filter((p) => p.length > 0);
+}
+
 function refExists(git: GitRunner, ref: string, cwd: string): boolean {
   return (
     git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], cwd).code === 0
@@ -412,13 +441,7 @@ export function computeChangeScope(options: ChangeScopeOptions): ChangeScope {
     untracked: false,
   }));
 
-  const untracked = gitOrThrow(
-    git,
-    ['ls-files', '--others', '--exclude-standard', '-z', ...pathspec],
-    root,
-  )
-    .split('\0')
-    .filter((p) => p.length > 0);
+  const untracked = listFiles(git, root, pathspec, 'untracked');
   for (const file of untracked) {
     const { lines, binary: isBinary } = allLines(path.join(root, file));
     files.push({
