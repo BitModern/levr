@@ -41,6 +41,7 @@ import { gatesValidateCommand } from './commands/gates/validate.js';
 import { planIndexCommand } from './commands/plan/index-command.js';
 import { attachCommand } from './commands/attach.js';
 import { resultAppendCommand } from './commands/result/append.js';
+import { proofRoutes } from './commands/proof/proof.js';
 import { rulesCheckCommand } from './commands/rules/check.js';
 import { rulesImportCommand } from './commands/rules/import.js';
 import { rulesWriteCommand } from './commands/rules/write.js';
@@ -187,6 +188,8 @@ const routes = buildRouteMap({
     google: googleRoutes,
     attach: attachCommand,
     result: resultRoutes,
+    // internal D9 (internal): narrated proof videos for an issue.
+    proof: proofRoutes,
     rules: rulesRoutes,
     // Visible on purpose (internal). This replaced hidden `install`/`uninstall`
     // commands that rewrote the user's ~/.bashrc — a shape with almost no

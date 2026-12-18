@@ -1202,6 +1202,10 @@ describe('executeFailsOnBase — what reaches the base worktree', () => {
   });
 
   it('a stale leftover whose removal throws still loses its temp dir, and never changes the verdict (gate G12)', async () => {
+    // Canonical: git records a worktree by its realpath, and the sweep removes
+    // the path `git worktree list` prints. On macOS os.tmpdir() is under the
+    // /var -> /private/var symlink, so an uncanonical `stale` never matches
+    // the remove call the fake must make throw (internal).
     const owner = fs.mkdtempSync(
       path.join(fs.realpathSync(os.tmpdir()), 'levr-fails-on-base-'),
     );
@@ -1298,6 +1302,8 @@ describe('executeFailsOnBase — what reaches the base worktree', () => {
   });
 
   it('keeps the registration of another worktree whose directory is unreachable right now (F-034)', async () => {
+    // Canonical, so `tree` is spelled as `git worktree list` prints it (its
+    // realpath; /var is /private/var on macOS) (internal).
     const parent = fs.mkdtempSync(
       path.join(fs.realpathSync(os.tmpdir()), 'fob-unmounted-'),
     );

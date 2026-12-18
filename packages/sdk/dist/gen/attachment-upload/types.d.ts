@@ -4,6 +4,7 @@ export type AttachmentUploadUploadV1Body = {
   related_id?: string;
   kind?: "screenshot" | "video" | "trace" | "stdout_log" | "stderr_log" | "har" | "report" | "attachment" | "other";
   attempt_index?: number;
+  as_proof?: boolean;
   is_public?: boolean;
   file: Blob;
 };

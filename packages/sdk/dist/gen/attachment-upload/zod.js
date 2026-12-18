@@ -7,6 +7,7 @@ export const zAttachmentUploadUploadV1Body = /* @__PURE__ */ z.object({
   related_id: z.string().optional(),
   kind: z.enum(["screenshot", "video", "trace", "stdout_log", "stderr_log", "har", "report", "attachment", "other"]).optional(),
   attempt_index: z.number().optional(),
+  as_proof: z.boolean().optional(),
   is_public: z.boolean().optional(),
   file: z.instanceof(Blob),
 });
