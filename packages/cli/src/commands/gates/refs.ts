@@ -16,6 +16,15 @@ a usage, scope or toolchain error.
 repository root. References from test code are not counted unless
 --include-tests is set.
 
+Class and interface methods (ts): write the symbol as Class.method to look it
+up only as a member of the class or interface named before the dot, wherever
+it is declared (inside a namespace too; an object literal of that name does
+not count). A Class.method that cannot be found is exit 2 ("cannot resolve a member
+symbol"), never a "not referenced" verdict. A plain name is looked up at top
+level first; when every top-level declaration is in a test file (and
+--include-tests is not set) its class, interface and object-literal members
+are searched too.
+
 Languages:
   ts    tsgo --lsp. Needs typescript and @typescript/native-preview installed
         in the checkout.
@@ -24,6 +33,7 @@ Languages:
 
 Examples:
   levr gates refs --lang ts --symbol GateDefinitionSeeder --scope packages/db-core/src
+  levr gates refs --lang ts --symbol ISQLiteClient.batchWriteDurable --scope apps/client/app/sqlite
   levr gates refs --lang rust --symbol used_helper --scope crates/core/src`,
   },
   parameters: {
@@ -37,7 +47,7 @@ Examples:
       symbol: {
         kind: 'parsed',
         parse: String,
-        brief: 'Symbol name to resolve',
+        brief: 'Symbol name to resolve; Class.method for a member',
         placeholder: 'name',
       },
       scope: {

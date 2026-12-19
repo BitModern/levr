@@ -47,8 +47,7 @@ Examples:
       'require-techniques': {
         kind: 'boolean',
         default: false,
-        brief:
-          'Require presence, pattern, structure, semantic and execution gates',
+        brief: 'Require presence, pattern, structure and execution gates',
       },
       'workspace-id': {
         kind: 'parsed',

@@ -59,7 +59,6 @@ export const REQUIRED_TECHNIQUES = [
   'presence',
   'pattern',
   'structure',
-  'semantic',
   'execution',
 ] as const;
 
@@ -452,10 +451,19 @@ interface DeployResult {
   error?: unknown;
 }
 
+/** The codes the deploy op takes for `change_reason_code`. */
+export type ChangeReasonCode = NonNullable<
+  NonNullable<
+    Parameters<typeof issueGateVerificationDeployGatesV1>[0]['body']
+  >['change_reason_code']
+>;
+
 export interface DeployRequestOptions {
   dryRun: boolean;
   sync: boolean;
   changeReason?: string;
+  changeReasonCode?: ChangeReasonCode;
+  changeRef?: string;
   workspaceId?: string;
 }
 
@@ -659,6 +667,10 @@ async function sendGateFiles(
         ...(opts.changeReason !== undefined
           ? { change_reason: opts.changeReason }
           : {}),
+        ...(opts.changeReasonCode !== undefined
+          ? { change_reason_code: opts.changeReasonCode }
+          : {}),
+        ...(opts.changeRef !== undefined ? { change_ref: opts.changeRef } : {}),
       },
     })) as typeof res;
   } catch (error) {
@@ -775,6 +787,8 @@ export interface DeployFlags {
   /** With `--sync`: a file with no gates is meant, and removes them all. */
   'remove-all': boolean;
   'change-reason'?: string;
+  'change-reason-code'?: ChangeReasonCode;
+  'change-ref'?: string;
   plan?: string;
   'issue-map'?: string;
   'workspace-id'?: string;
@@ -786,6 +800,12 @@ function requestOptions(flags: DeployFlags): DeployRequestOptions {
     sync: flags.sync,
     ...(flags['change-reason'] !== undefined
       ? { changeReason: flags['change-reason'] }
+      : {}),
+    ...(flags['change-reason-code'] !== undefined
+      ? { changeReasonCode: flags['change-reason-code'] }
+      : {}),
+    ...(flags['change-ref'] !== undefined
+      ? { changeRef: flags['change-ref'] }
       : {}),
     ...(flags['workspace-id'] ? { workspaceId: flags['workspace-id'] } : {}),
   };
@@ -1004,10 +1024,12 @@ export async function deployLegacyPlan(
   const legacy = parseLegacyGateTables(markdown);
   if (legacy.errors.length > 0) {
     for (const e of legacy.errors)
-      err(this, `${planPath}:${e.line} ${e.message}`);
+      err(this, safeText(`${planPath}:${e.line} ${e.message}`));
     fail(this);
     return;
   }
+  for (const w of legacy.warnings)
+    err(this, safeText(`warning: ${planPath}:${w.line} ${w.message}`));
   if (legacy.files.length === 0) {
     fail(this, `${planPath} has no gate tables under a ## Dn: heading`);
     return;

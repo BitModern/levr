@@ -1,7 +1,16 @@
 import { buildCommand } from '@stricli/core';
 
 import type { LocalContext } from '../../context.js';
-import type { DeployFlags } from './gateFileHandler.js';
+import type { ChangeReasonCode, DeployFlags } from './gateFileHandler.js';
+
+/** Every code once: a code the API adds or drops fails the typecheck here. */
+const CHANGE_REASON_CODES = Object.keys({
+  mis_authored: true,
+  decision: true,
+  amendment: true,
+  rename: true,
+  admin: true,
+} satisfies Record<ChangeReasonCode, true>) as ChangeReasonCode[];
 
 /**
  * `levr gates deploy <file...>` (internal, plan internal D5.4, D5.11):
@@ -20,8 +29,9 @@ after a deploy, use levr gates run.
 (a partial file, from pull --partial, is refused with --sync). A file with
 no gates under --sync would remove every gate on its issue, so it is
 refused unless --remove-all says that is meant (or --dry-run). --dry-run
-plans everything and writes nothing. --change-reason is required by the
-server to change, make advisory or withdraw a gate that has been run.
+plans everything and writes nothing. --change-reason and
+--change-reason-code are required by the server to change, make advisory or
+withdraw a gate that has been run, once work on its issue has started.
 
 --plan <plan.md> --issue-map D1=internal,D2=internal deploys a legacy plan's
 markdown gate tables, resolving {this_issue_uuid}, {deliverable_issue_uuid}
@@ -67,6 +77,20 @@ Examples:
         parse: String,
         brief: 'Why a run or verified gate changes (sent as change_reason)',
         placeholder: 'text',
+        optional: true,
+      },
+      'change-reason-code': {
+        kind: 'enum',
+        values: CHANGE_REASON_CODES,
+        brief: 'The kind of change (sent as change_reason_code)',
+        optional: true,
+      },
+      'change-ref': {
+        kind: 'parsed',
+        parse: String,
+        brief:
+          'The criterion (AC-D1-2) or decision behind the change (sent as change_ref)',
+        placeholder: 'id',
         optional: true,
       },
       plan: {

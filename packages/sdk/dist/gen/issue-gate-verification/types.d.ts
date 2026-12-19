@@ -54,6 +54,7 @@ export type IssueGateVerificationDeployGatesV1Body = {
   rename_from?: string;
   required?: boolean;
   advisory_reason?: string;
+  criterion_ids?: Array<string>;
   data: Record<string, unknown>;
 }>>;
   root_folder_name?: string;
@@ -67,6 +68,7 @@ export type IssueGateVerificationDeployGatesV1Body = {
   rename_from?: string;
   required?: boolean;
   advisory_reason?: string;
+  criterion_ids?: Array<string>;
   data: Record<string, unknown>;
 }>>;
   link_template?: Record<string, string>;
@@ -75,6 +77,10 @@ export type IssueGateVerificationDeployGatesV1Body = {
   sync_plan?: boolean;
   dry_run?: boolean;
   rename_reused?: boolean;
+  criteria_digest_by_issue?: Record<string, Record<string, string>>;
+  criteria_revision?: number;
+  change_reason_code?: "mis_authored" | "decision" | "amendment" | "rename" | "admin";
+  change_ref?: string;
   test_origin?: string;
   validate?: boolean;
   change_reason?: string;

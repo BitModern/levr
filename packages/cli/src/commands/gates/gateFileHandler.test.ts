@@ -151,6 +151,8 @@ function sentBody(call = 0): {
   dry_run?: boolean;
   sync_plan?: boolean;
   change_reason?: string;
+  change_reason_code?: string;
+  change_ref?: string;
 } {
   const args = sdk.issueGateVerificationDeployGatesV1.mock.calls[call] as [
     { body: never },
@@ -301,6 +303,37 @@ describe('levr gates validate (D5.3)', () => {
     expect(ctx.process.exitCode).toBe(1);
     expect(all()).toMatch(/3/);
     expect(all()).toMatch(/pattern/);
+    expect(all()).not.toMatch(/semantic/);
+  });
+
+  it('require-techniques passes with no semantic gate (internal)', async () => {
+    const gate = (
+      id: string,
+      technique: string,
+      type: string,
+      params: string,
+    ) =>
+      `  - id: ${id}\n    name: ${id}\n    technique: ${technique}\n    type: ${type}\n    params: ${params}\n`;
+    const file = writeTemp(
+      'four.gates.yaml',
+      VALID +
+        gate(
+          'g02',
+          'pattern',
+          'file_contains',
+          '{ path: a.ts, keywords: [x] }',
+        ) +
+        gate('g03', 'structure', 'shell', '{ command: "true" }') +
+        gate('g04', 'execution', 'shell', '{ command: "true" }'),
+    );
+    const { ctx, all } = context();
+    await validateGateFiles.call(
+      ctx,
+      { online: false, 'require-techniques': true },
+      file,
+    );
+    expect(all()).not.toMatch(/semantic/);
+    expect(ctx.process.exitCode ?? 0).toBe(0);
   });
 
   it('validate --online sends dry_run true to deployGates', async () => {
@@ -869,6 +902,30 @@ describe('levr gates deploy (D5.4)', () => {
       [file],
     );
     expect(sentBody().change_reason).toBe('gate was wrong');
+    expect(sentBody()).not.toHaveProperty('change_reason_code');
+    expect(sentBody()).not.toHaveProperty('change_ref');
+  });
+
+  // [issue:internal] The server refuses a governed change with no code.
+  it('the change reason code and ref are forwarded', async () => {
+    const file = writeTemp('ok.gates.yaml', VALID);
+    sdk.issueGateVerificationDeployGatesV1.mockResolvedValue(committed());
+    const { ctx } = context();
+    await deployGateFiles.call(
+      ctx,
+      {
+        ...DEPLOY_FLAGS,
+        'change-reason': 'gate was wrong',
+        'change-reason-code': 'mis_authored',
+        'change-ref': 'AC-D1-2',
+      },
+      [file],
+    );
+    expect(sentBody()).toMatchObject({
+      change_reason: 'gate was wrong',
+      change_reason_code: 'mis_authored',
+      change_ref: 'AC-D1-2',
+    });
   });
 
   it('--sync and --dry-run reach the body', async () => {
@@ -1550,6 +1607,84 @@ describe('levr gates deploy --plan (D5.11)', () => {
     expect(sdk.issueGateVerificationDeployGatesV1).not.toHaveBeenCalled();
   });
 
+  it('a plan error prints the row with control characters escaped', async () => {
+    const plan = writeTemp(
+      'plan.md',
+      PLACEHOLDER_PLAN.replace('| presence |', '| pre\u001b[2Ksence |'),
+    );
+    const { ctx, all } = context();
+    await gatesDeployHandler.call(ctx, {
+      ...DEPLOY_FLAGS,
+      plan,
+      'issue-map': 'D1=internal,D2=internal',
+    });
+    expect(ctx.process.exitCode).toBe(1);
+    expect(all()).not.toContain('\u001b');
+    expect(all()).toContain("unknown technique 'pre\\u001b[2Ksence'");
+    expect(sdk.issueGateVerificationDeployGatesV1).not.toHaveBeenCalled();
+  });
+
+  it('a plan row that cites criteria stops a --sync deploy before any request', async () => {
+    const plan = writeTemp(
+      'plan.md',
+      `## D1: First
+
+| # | Gate | Technique | Type | Params | Expected | Required | Criterion |
+|---|------|-----------|------|--------|----------|----------|-----------|
+| G1 | Cites | presence | file_exists | {"path": "src/a.ts"} | EXISTS | | AC-D1-1 |
+| G2 | Plain | presence | file_exists | {"path": "src/b.ts"} | EXISTS | | |
+`,
+    );
+    const { ctx, all } = context();
+    await gatesDeployHandler.call(ctx, {
+      ...DEPLOY_FLAGS,
+      plan,
+      sync: true,
+      'issue-map': 'D1=internal',
+    });
+    expect(ctx.process.exitCode).toBe(1);
+    expect(all()).toContain('plan.md:5');
+    expect(all()).toContain('AC-D1-1');
+    expect(sdk.issueGateVerificationDeployGatesV1).not.toHaveBeenCalled();
+  });
+
+  it('a plan whose Criterion cells are all blank deploys with a warning', async () => {
+    const plan = writeTemp(
+      'plan.md',
+      `## D1: First
+
+| # | Gate | Technique | Type | Params | Expected | Required | Criterion |
+|---|------|-----------|------|--------|----------|----------|-----------|
+| G1 | Plain | presence | file_exists | {"path": "src/a.ts"} | EXISTS | | |
+`,
+    );
+    lookupByIdentifier({ 'internal': UUID_1 });
+    sdk.issueGateVerificationDeployGatesV1.mockResolvedValue(committed());
+    const { ctx, stderr } = context();
+    await gatesDeployHandler.call(ctx, {
+      ...DEPLOY_FLAGS,
+      plan,
+      'issue-map': 'D1=internal',
+    });
+    expect(ctx.process.exitCode).toBe(0);
+    expect(sdk.issueGateVerificationDeployGatesV1).toHaveBeenCalledTimes(1);
+    expect(stderr()).toMatch(/warning: .*Criterion.*criterion_ids: \[\]/);
+  });
+
+  it('a plan with no Criterion column prints no criteria warning', async () => {
+    const plan = writeTemp('plan.md', PLACEHOLDER_PLAN);
+    lookupByIdentifier({ 'internal': UUID_1, 'internal': UUID_2 });
+    sdk.issueGateVerificationDeployGatesV1.mockResolvedValue(committed());
+    const { ctx, all } = context();
+    await gatesDeployHandler.call(ctx, {
+      ...DEPLOY_FLAGS,
+      plan,
+      'issue-map': 'D1=internal,D2=internal',
+    });
+    expect(ctx.process.exitCode).toBe(0);
+    expect(all()).not.toContain('Criterion');
+  });
+
   it('--plan with gate file arguments is refused', async () => {
     const file = writeTemp('ok.gates.yaml', VALID);
     const { ctx } = context();
@@ -1560,6 +1695,33 @@ describe('levr gates deploy --plan (D5.11)', () => {
     );
     expect(ctx.process.exitCode).toBe(1);
     expect(sdk.issueGateVerificationDeployGatesV1).not.toHaveBeenCalled();
+  });
+
+  it("prints the plan reader's warnings, and still deploys", async () => {
+    const plan = writeTemp(
+      'plan.md',
+      `## D1: First
+
+## Runbook
+
+| # | Gate | Technique | Type | Params | Expected | Required |
+|---|------|-----------|------|--------|----------|----------|
+| G1 | Plain | presence | file_exists | {"path": "src/a.ts"} | EXISTS | |
+`,
+    );
+    lookupByIdentifier({ 'internal': UUID_1 });
+    sdk.issueGateVerificationDeployGatesV1.mockResolvedValue(committed());
+    const { ctx, stderr } = context();
+    await gatesDeployHandler.call(ctx, {
+      ...DEPLOY_FLAGS,
+      plan,
+      'issue-map': 'D1=internal',
+    });
+    expect(ctx.process.exitCode).toBe(0);
+    expect(sdk.issueGateVerificationDeployGatesV1).toHaveBeenCalledTimes(1);
+    expect(stderr()).toMatch(
+      /warning: .*plan\.md:5 a gate table sits outside every deliverable section/,
+    );
   });
 
   it('--plan in a bundle with x-levr-gates files is refused', async () => {
