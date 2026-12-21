@@ -1,5 +1,6 @@
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -29,6 +30,7 @@ import type { LocalContext } from '../../context.js';
 import {
   addGateToFile,
   deployGateFiles,
+  diffGateFile,
   editGateInFile,
   gatesDeployHandler,
   initGateFile,
@@ -153,6 +155,8 @@ function sentBody(call = 0): {
   change_reason?: string;
   change_reason_code?: string;
   change_ref?: string;
+  validate?: boolean;
+  rename_reused?: boolean;
 } {
   const args = sdk.issueGateVerificationDeployGatesV1.mock.calls[call] as [
     { body: never },
@@ -1272,6 +1276,9 @@ gates:
     const { ctx, all } = context();
     await pullGateFile.call(ctx, { out, partial: false, force: false }, UUID_1);
     expect(all()).toMatch(/Cluster → 3 gates/);
+    expect(all()).toMatch(
+      /Cluster → 3 gates: still one clustered test on the server\..*deploy --sync also removes the cluster/,
+    );
   });
 
   it('partial pull cannot feed sync', async () => {
@@ -1511,7 +1518,12 @@ describe('levr gates deploy --plan (D5.11)', () => {
       plan: LEGACY_FIXTURE,
       'issue-map': 'D1=internal',
     });
-    expect(all()).not.toMatch(/error/);
+    // D11: the fixture judges src/foo.ts, which no checkout has. A missing
+    // judge input is reported but does not block (the soft fail, internal).
+    expect(all()).not.toMatch(/^error: /m);
+    expect(all()).toMatch(
+      /^error \(reported, not yet blocking\): .* gate 'g4' \[judge_input_not_found\]/m,
+    );
     expect(ctx.process.exitCode).toBe(0);
     expect(sdk.issueGateVerificationDeployGatesV1).toHaveBeenCalledTimes(1);
     const texts = sentBody().gate_file;
@@ -1744,5 +1756,756 @@ describe('levr gates deploy --plan (D5.11)', () => {
     expect(ctx.process.exitCode).toBe(1);
     expect(all()).toContain('x-levr-gates');
     expect(sdk.issueGateVerificationDeployGatesV1).not.toHaveBeenCalled();
+  });
+});
+
+// internal (plan internal D11.1, D11.7): the judge preflight and wording
+// lint run in validate, validate --plan and deploy --plan.
+describe('judge preflight and wording lint (D11)', () => {
+  /** A checkout (it has .git) with one judged file. */
+  function checkout(): string {
+    const dir = tempDir();
+    mkdirSync(path.join(dir, '.git'));
+    mkdirSync(path.join(dir, 'src'));
+    writeFileSync(path.join(dir, 'src/a.ts'), 'export const a = 1;\n');
+    writeFileSync(path.join(dir, 'src/b.ts'), 'export const b = 1;\n');
+    return dir;
+  }
+
+  const judge = (judgePath: string, requirement: string) => `version: 1
+issue: internal
+gates:
+  - id: g01
+    name: Service file created
+    technique: presence
+    type: file_exists
+    params: { path: src/a.ts }
+  - id: g02
+    name: The parser judges well
+    technique: semantic
+    type: spec_conformance
+    params:
+      path: ${judgePath}
+      requirement: ${JSON.stringify(requirement)}
+`;
+
+  it('validate exits 1 on a lint error', async () => {
+    const dir = checkout();
+    const file = writeTemp(
+      'd1.gates.yaml',
+      judge('src/*.ts', 'Confirm the absence of hardcoded credentials'),
+      dir,
+    );
+    const { ctx, stderr, stdout } = context();
+    await validateGateFiles.call(
+      ctx,
+      { online: false, 'require-techniques': false },
+      file,
+    );
+    expect(ctx.process.exitCode).toBe(1);
+    // The preflight error blocks; the wording finding is reported with it.
+    expect(stderr()).toMatch(
+      /^error: .*d1\.gates\.yaml:\d+:\d+ judge preflight: gate 'g02' \[judge_input_ambiguous\] `src\/\*\.ts` matches 2 files/m,
+    );
+    expect(stderr()).toContain("gate 'g02' [judge_requirement_absence_check]");
+    expect(stdout()).not.toContain('ok (');
+    expect(sdk.issueGateVerificationDeployGatesV1).not.toHaveBeenCalled();
+  });
+
+  it('lint warnings print and exit 0', async () => {
+    const dir = checkout();
+    const file = writeTemp(
+      'd1.gates.yaml',
+      judge('src/a.ts', 'The parser uses a regex to split rows'),
+      dir,
+    );
+    const { ctx, stderr, stdout } = context();
+    await validateGateFiles.call(
+      ctx,
+      { online: false, 'require-techniques': false },
+      file,
+    );
+    expect(ctx.process.exitCode ?? 0).toBe(0);
+    expect(stderr()).toMatch(
+      /^warning: .*d1\.gates\.yaml:\d+:\d+ wording lint: gate 'g02' \[judge_requirement_mechanism\]/m,
+    );
+    expect(stdout()).toContain(`${file}: ok (2 gates)`);
+  });
+
+  it('a wording error on a required judge is reported but does not block until the soft fail is removed', async () => {
+    const dir = checkout();
+    const file = writeTemp(
+      'd1.gates.yaml',
+      judge('src/a.ts', 'Confirm the absence of hardcoded credentials'),
+      dir,
+    );
+    const { ctx, stderr } = context();
+    await validateGateFiles.call(
+      ctx,
+      { online: false, 'require-techniques': false },
+      file,
+    );
+    expect(ctx.process.exitCode ?? 0).toBe(0);
+    expect(stderr()).toMatch(
+      /^error \(reported, not yet blocking\): .* gate 'g02' \[judge_requirement_absence_check\]/m,
+    );
+  });
+
+  it('empty gate file is an error', async () => {
+    const file = writeTemp(
+      'empty.gates.yaml',
+      'version: 1\nissue: internal\ngates: []\n',
+    );
+    const { ctx, stderr } = context();
+    await validateGateFiles.call(
+      ctx,
+      { online: false, 'require-techniques': false },
+      file,
+    );
+    expect(ctx.process.exitCode).toBe(1);
+    expect(stderr()).toContain(`${file}: has no gates`);
+  });
+
+  const LINT_PLAN = `# Lint plan
+
+## D1: First
+
+| # | Gate | Technique | Type | Params | Expected | Required |
+|---|------|-----------|------|--------|----------|----------|
+| G1 | Module exists | presence | file_exists | {"path": "src/a.ts"} | EXISTS | |
+| G2 | Judged outside the checkout | semantic | spec_conformance | {"path": "../outside.ts", "requirement": "Confirm the absence of hardcoded credentials"} | PASS | |
+| G3 | Judged once it exists | semantic | spec_conformance | {"path": "src/new.ts", "requirement": "returns not_found when the path is missing"} | PASS | | <!-- verify-post-impl -->
+`;
+
+  it('legacy deploy --plan runs lint and preflight', async () => {
+    const dir = checkout();
+    const plan = writeTemp('plan.md', LINT_PLAN, dir);
+    const { ctx, stderr } = context();
+    await gatesDeployHandler.call(ctx, {
+      ...DEPLOY_FLAGS,
+      plan,
+      'issue-map': 'D1=internal',
+    });
+    expect(ctx.process.exitCode).toBe(1);
+    expect(stderr()).toMatch(
+      /^error: .*plan\.md D1 judge preflight: gate 'g2' \[judge_input_path_unsafe\]/m,
+    );
+    expect(stderr()).toContain("gate 'g2' [judge_requirement_absence_check]");
+    // The declared future input is not reported missing.
+    expect(stderr()).not.toContain("gate 'g3'");
+    expect(sdk.issueFindAllV1).not.toHaveBeenCalled();
+    expect(sdk.issueGateVerificationDeployGatesV1).not.toHaveBeenCalled();
+  });
+
+  it('validate --plan reports lint findings', async () => {
+    const dir = checkout();
+    const plan = writeTemp('plan.md', LINT_PLAN, dir);
+    const { ctx, stderr } = context();
+    await validateGateFiles.call(ctx, {
+      online: false,
+      'require-techniques': false,
+      plan,
+    });
+    expect(ctx.process.exitCode).toBe(1);
+    expect(stderr()).toMatch(
+      /^error: .*plan\.md D1 judge preflight: gate 'g2' \[judge_input_path_unsafe\]/m,
+    );
+    expect(sdk.issueFindAllV1).not.toHaveBeenCalled();
+    expect(sdk.issueGateVerificationDeployGatesV1).not.toHaveBeenCalled();
+
+    // The same plan, fixed, validates clean.
+    const fixed = writeTemp(
+      'fixed.md',
+      LINT_PLAN.replace('../outside.ts', 'src/b.ts').replace(
+        'Confirm the absence of hardcoded credentials',
+        'returns the parsed rows in document order',
+      ),
+      dir,
+    );
+    const second = context();
+    await validateGateFiles.call(second.ctx, {
+      online: false,
+      'require-techniques': false,
+      plan: fixed,
+    });
+    expect(second.stderr()).toBe('');
+    expect(second.ctx.process.exitCode).toBe(0);
+    expect(second.stdout()).toContain(`${fixed}: ok (1 deliverables, 3 gates)`);
+  });
+});
+
+// internal: the deploy request, its printed result, and levr gates diff.
+describe('deploy request and result (internal)', () => {
+  it('every deploy sends validate: true; --rename-reused sends rename_reused', async () => {
+    lookupByIdentifier({ 'internal': UUID_1 });
+    sdk.issueGateVerificationDeployGatesV1.mockResolvedValue(committed());
+    const file = writeTemp('d.gates.yaml', VALID);
+    const first = context();
+    await deployGateFiles.call(first.ctx, DEPLOY_FLAGS, [file]);
+    expect(sentBody(0).validate).toBe(true);
+    expect(sentBody(0).rename_reused).toBeUndefined();
+    const second = context();
+    await deployGateFiles.call(
+      second.ctx,
+      { ...DEPLOY_FLAGS, 'rename-reused': true },
+      [file],
+    );
+    expect(sentBody(1).rename_reused).toBe(true);
+  });
+
+  it('validate --online sends the governed change fields with the dry run', async () => {
+    lookupByIdentifier({ 'internal': UUID_1 });
+    sdk.issueGateVerificationDeployGatesV1.mockResolvedValue(
+      committed({ committed: false, dry_run: true }),
+    );
+    const file = writeTemp('d.gates.yaml', VALID);
+    const { ctx } = context();
+    await validateGateFiles.call(
+      ctx,
+      {
+        online: true,
+        'require-techniques': false,
+        'change-reason': 'the path moved',
+        'change-reason-code': 'mis_authored',
+        'change-ref': 'AC-D1-2',
+      },
+      file,
+    );
+    expect(ctx.process.exitCode).toBe(0);
+    expect(sentBody()).toMatchObject({
+      dry_run: true,
+      validate: true,
+      change_reason: 'the path moved',
+      change_reason_code: 'mis_authored',
+      change_ref: 'AC-D1-2',
+    });
+  });
+
+  it('prints per-issue counts, readable warnings, advice and kept names', async () => {
+    lookupByIdentifier({ 'internal': UUID_1 });
+    sdk.issueGateVerificationDeployGatesV1.mockResolvedValue(
+      committed({
+        tests_by_deliverable: { 'internal': 2, 'internal': 1 },
+        links_by_deliverable: { 'internal': 2, 'internal': 0 },
+        expectation_warnings: [
+          {
+            code: 'EXPECTED_PROSE',
+            deliverable: 'internal',
+            test_name: 'Service file created',
+            message: 'the expected result is a sentence',
+          },
+        ],
+        advisories: [
+          {
+            code: 'standard_category_missing',
+            deliverable: 'internal',
+            test_name: '',
+            message: 'no unit test gate',
+          },
+        ],
+        disabled_rows: [
+          {
+            deliverable: 'internal',
+            test_name: 'Mutation score',
+            gate_type: 'mutation_score',
+            warning:
+              'its type mutation_score is switched off for this workspace',
+            remedy: {
+              enable: { hint: 'manage_gate_bindings(action: "create", ...)' },
+              cli: { hint: "levr gates bindings set mutation_score '{}'" },
+            },
+          },
+        ],
+        names_kept: [
+          {
+            deliverable: 'internal',
+            declared_name: 'New name',
+            kept_name: 'Old name',
+            test_id: UUID_2,
+          },
+        ],
+      }),
+    );
+    const file = writeTemp('d.gates.yaml', VALID);
+    const { ctx, stdout } = context();
+    await deployGateFiles.call(ctx, DEPLOY_FLAGS, [file]);
+    expect(ctx.process.exitCode).toBe(0);
+    const lines = stdout().split('\n');
+    const head = lines.findIndex((l) => l.startsWith('deployed:'));
+    expect(lines.slice(head + 1, head + 3)).toEqual([
+      '  internal: 2 gates, links created 2',
+      '  internal: 1 gate, links created 0',
+    ]);
+    expect(stdout()).toContain(
+      'warning Service file created (internal): the expected result is a sentence [EXPECTED_PROSE]',
+    );
+    expect(stdout()).not.toContain('{"code"');
+    expect(stdout()).toContain(
+      'advice internal: no unit test gate [standard_category_missing]',
+    );
+    expect(stdout()).toMatch(
+      /name kept Old name.*declared as New name.*--rename-reused/,
+    );
+    // Review round 3 F-001: the switched-off type, its fix and its other way.
+    expect(stdout()).toContain(
+      'warning Mutation score (internal): its type mutation_score is switched off for this workspace\n  fix: levr gates bindings set mutation_score \'{}\'\n  or: manage_gate_bindings(action: "create", ...)',
+    );
+  });
+});
+
+describe('levr gates diff (internal)', () => {
+  const DEPLOYED = `version: 1
+issue: internal
+gates:
+  - id: g01
+    name: Service file created
+    technique: presence
+    type: file_exists
+    params: { path: apps/x/x.service.ts }
+  - id: g02
+    name: Old gate
+    technique: presence
+    type: file_exists
+    params: { path: old.ts }
+  - id: g03
+    name: Control plane
+    technique: state
+    type: control_plane
+    params: { issue_id: ${UUID_1}, expected_state: Done }
+    description: ''
+`;
+
+  function served(yaml: string, unexportable: unknown[] = []) {
+    sdk.issueGateVerificationGateFileV1.mockResolvedValue({
+      data: { issue: 'internal', yaml, unexportable, split: [] },
+      response: { status: 200 },
+    });
+  }
+
+  it('says the file matches when every gate agrees, placeholders resolved', async () => {
+    lookupByIdentifier({ 'internal': UUID_1 });
+    served(DEPLOYED);
+    const file = writeTemp(
+      'd.gates.yaml',
+      `version: 1
+issue: internal
+gates:
+  - id: a
+    name: service file created
+    technique: presence
+    type: file_exists
+    params: { path: apps/x/x.service.ts }
+  - id: b
+    name: Old gate
+    technique: presence
+    type: file_exists
+    params: { path: old.ts }
+  - id: c
+    name: Control plane
+    technique: state
+    type: control_plane
+    params: { issue_id: "{this_issue_uuid}", expected_state: Done }
+`,
+    );
+    const { ctx, stdout } = context();
+    await diffGateFile.call(ctx, {}, file);
+    expect(stdout()).toContain(`${file}: matches internal (3 gates)`);
+    expect(ctx.process.exitCode).toBe(0);
+  });
+
+  it('lists added, removed, changed and uncomparable gates and exits 1', async () => {
+    lookupByIdentifier({ 'internal': UUID_1 });
+    served(DEPLOYED, [{ name: 'Guided check', reason: 'no gate file field' }]);
+    const file = writeTemp(
+      'd.gates.yaml',
+      `version: 1
+issue: internal
+gates:
+  - id: a
+    name: Service file created
+    technique: presence
+    type: file_exists
+    params: { path: apps/x/renamed.service.ts }
+    required: false
+    advisory_reason: later
+  - id: n
+    name: Brand new
+    technique: presence
+    type: file_exists
+    params: { path: new.ts }
+  - id: c
+    name: Control plane
+    technique: state
+    type: control_plane
+    params: { issue_id: "{this_issue_uuid}", expected_state: Done }
+`,
+    );
+    const { ctx, stdout } = context();
+    await diffGateFile.call(ctx, {}, file);
+    expect(ctx.process.exitCode).toBe(1);
+    expect(stdout()).toBe(
+      [
+        `${file} differs from internal:`,
+        '~ Service file created',
+        '    params: deployed {"path":"apps/x/x.service.ts"}, file {"path":"apps/x/renamed.service.ts"}',
+        '    required: deployed true, file false',
+        '    advisory_reason: deployed undefined, file "later"',
+        '+ Brand new (in the file, not deployed)',
+        '- Old gate (deployed, not in the file)',
+        '? Guided check (deployed, cannot be compared: no gate file field)',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('agrees with a served file that names its own issue by placeholder (review H2)', async () => {
+    lookupByIdentifier({ 'internal': UUID_1 });
+    served(
+      DEPLOYED.replace(`issue_id: ${UUID_1}`, 'issue_id: "{this_issue_uuid}"'),
+    );
+    const file = writeTemp(
+      'd.gates.yaml',
+      DEPLOYED.replace("    description: ''\n", ''),
+    );
+    const { ctx, stdout } = context();
+    await diffGateFile.call(ctx, {}, file);
+    expect(stdout()).toContain(`${file}: matches internal (3 gates)`);
+    expect(ctx.process.exitCode).toBe(0);
+  });
+
+  it('says a split cluster is still one clustered test on the server (review round 2 M-4)', async () => {
+    lookupByIdentifier({ 'internal': UUID_1 });
+    sdk.issueGateVerificationGateFileV1.mockResolvedValue({
+      data: {
+        issue: 'internal',
+        yaml: DEPLOYED,
+        unexportable: [],
+        split: [{ name: 'Presence cluster', gates: ['a', 'b'] }],
+      },
+      response: { status: 200 },
+    });
+    const file = writeTemp('d.gates.yaml', DEPLOYED);
+    const { ctx, stdout } = context();
+    await diffGateFile.call(ctx, {}, file);
+    expect(ctx.process.exitCode).toBe(1);
+    expect(stdout()).toContain(
+      '! Presence cluster (deployed as one clustered test; the export splits it into 2 gates',
+    );
+  });
+
+  it("resolves the file's own placeholder even when a {dN_uuid} stays (review round 2 L-1)", async () => {
+    lookupByIdentifier({ 'internal': UUID_1 });
+    served(DEPLOYED);
+    const file = writeTemp(
+      'd.gates.yaml',
+      `${DEPLOYED.replace(`issue_id: ${UUID_1}`, 'issue_id: "{this_issue_uuid}"')}  - id: g04
+    name: Sibling
+    technique: state
+    type: control_plane
+    params: { issue_id: "{d2_uuid}", expected_state: Done }
+`,
+    );
+    const { ctx, stdout } = context();
+    await diffGateFile.call(ctx, {}, file);
+    expect(stdout()).not.toContain('~ Control plane');
+    expect(stdout()).toContain('+ Sibling');
+  });
+
+  it('refuses a name used twice instead of comparing one of them (review round 3 F-004)', async () => {
+    lookupByIdentifier({ 'internal': UUID_1 });
+    served(DEPLOYED);
+    const file = writeTemp(
+      'd.gates.yaml',
+      `${DEPLOYED}  - id: g09
+    name: SERVICE FILE CREATED
+    technique: presence
+    type: file_exists
+    params: { path: other.ts }
+`,
+    );
+    const { ctx, stderr } = context();
+    await diffGateFile.call(ctx, {}, file);
+    expect(ctx.process.exitCode).toBe(1);
+    expect(stderr()).toContain(
+      "gate name 'Service file created' is used more than once",
+    );
+  });
+
+  it('shows a rename that keeps its checks as one renamed gate, any case of placeholder (review round 3 F-048, F-047)', async () => {
+    lookupByIdentifier({ 'internal': UUID_1 });
+    served(DEPLOYED);
+    const file = writeTemp(
+      'd.gates.yaml',
+      DEPLOYED.replace('name: Old gate', 'name: Renamed gate').replace(
+        `issue_id: ${UUID_1}`,
+        'issue_id: "{THIS_ISSUE_UUID}"',
+      ),
+    );
+    const { ctx, stdout } = context();
+    await diffGateFile.call(ctx, {}, file);
+    expect(stdout()).toContain(
+      '~ Renamed gate (renamed from Old gate; same checks)',
+    );
+    expect(stdout()).not.toContain('+ Renamed gate');
+    expect(stdout()).not.toContain('- Old gate');
+    expect(stdout()).not.toContain('Control plane');
+  });
+
+  // Review round 4 (M-2, M-3, M-6, L-3, L-6, L-10): renames as the deploy
+  // matches them, one to one.
+  const TWO_SAME = `version: 1
+issue: internal
+gates:
+  - id: g01
+    name: A
+    technique: presence
+    type: file_exists
+    params: { path: same.ts }
+  - id: g02
+    name: B
+    technique: presence
+    type: file_exists
+    params: { path: same.ts }
+`;
+  const gateYaml = (
+    name: string,
+    extra = '',
+  ) => `  - id: x${name.length}${name.charCodeAt(0)}
+    name: ${name}
+    technique: presence
+    type: file_exists
+    params: { path: same.ts }
+${extra}`;
+
+  it('reports a rename two deployed gates could be as ambiguous (M-2)', async () => {
+    lookupByIdentifier({ 'internal': UUID_1 });
+    served(TWO_SAME);
+    const file = writeTemp(
+      'd.gates.yaml',
+      `version: 1\nissue: internal\ngates:\n${gateYaml('C')}`,
+    );
+    const { ctx, stdout } = context();
+    await diffGateFile.call(ctx, {}, file);
+    expect(ctx.process.exitCode).toBe(1);
+    expect(stdout()).toContain(
+      '! C (its checks match 2 deployed gates: A, B; the deploy refuses this as ambiguous',
+    );
+    expect(stdout()).not.toContain('renamed from');
+  });
+
+  it('reports two file gates contesting one deployed gate as ambiguous (M-2)', async () => {
+    lookupByIdentifier({ 'internal': UUID_1 });
+    served(`version: 1\nissue: internal\ngates:\n${gateYaml('A')}`);
+    const file = writeTemp(
+      'd.gates.yaml',
+      `version: 1\nissue: internal\ngates:\n${gateYaml('C')}${gateYaml('Dee')}`,
+    );
+    const { ctx, stdout } = context();
+    await diffGateFile.call(ctx, {}, file);
+    expect(stdout()).toContain(
+      '! C (its checks match a deployed gate another gate in the file also matches: A',
+    );
+    expect(stdout()).toContain('! Dee (');
+    expect(stdout()).not.toContain('renamed from');
+  });
+
+  it('shows a policy change made with a rename (M-3), a number expected as text (L-6)', async () => {
+    lookupByIdentifier({ 'internal': UUID_1 });
+    served(
+      `version: 1\nissue: internal\ngates:\n  - id: a\n    name: Old\n    technique: pattern\n    type: file_contains\n    params: { path: a.ts, keywords: [x] }\n    expected: '>= 1'\n`,
+    );
+    const file = writeTemp(
+      'd.gates.yaml',
+      `version: 1\nissue: internal\ngates:\n  - id: a\n    name: New\n    technique: pattern\n    type: file_contains\n    params: { path: a.ts, keywords: [x] }\n    expected: '>= 1'\n    required: false\n    advisory_reason: flaky\n`,
+    );
+    const { ctx, stdout } = context();
+    await diffGateFile.call(ctx, {}, file);
+    expect(stdout()).toContain(
+      '~ New (renamed from Old; same checks)\n    required: deployed true, file false\n    advisory_reason: deployed undefined, file "flaky"',
+    );
+  });
+
+  it('never offers a gate split out of a cluster as a rename (M-6)', async () => {
+    lookupByIdentifier({ 'internal': UUID_1 });
+    sdk.issueGateVerificationGateFileV1.mockResolvedValue({
+      data: {
+        issue: 'internal',
+        yaml: `version: 1\nissue: internal\ngates:\n${gateYaml('Cluster (1)')}`,
+        unexportable: [],
+        split: [{ name: 'Cluster', gates: ['Cluster (1)'] }],
+      },
+      response: { status: 200 },
+    });
+    const file = writeTemp(
+      'd.gates.yaml',
+      `version: 1\nissue: internal\ngates:\n${gateYaml('Renamed step')}`,
+    );
+    const { ctx, stdout } = context();
+    await diffGateFile.call(ctx, {}, file);
+    expect(stdout()).toContain('+ Renamed step (in the file, not deployed)');
+    expect(stdout()).not.toContain('renamed from');
+  });
+
+  it('reports a name the issue already has twice and still compares the rest (L-3)', async () => {
+    lookupByIdentifier({ 'internal': UUID_1 });
+    served(`${TWO_SAME.replace('name: B', 'name: a')}${gateYaml('Other')}`);
+    const file = writeTemp(
+      'd.gates.yaml',
+      `version: 1\nissue: internal\ngates:\n${gateYaml('Other')}${gateYaml('A')}`,
+    );
+    const { ctx, stdout } = context();
+    await diffGateFile.call(ctx, {}, file);
+    expect(ctx.process.exitCode).toBe(1);
+    expect(stdout()).toContain(
+      '! A (2 deployed gates share this name; a deploy is refused with GATE_NAME_DUPLICATE_EXISTING',
+    );
+    expect(stdout()).not.toContain('Other');
+  });
+
+  it('refuses a file with no issue before any request', async () => {
+    const file = writeTemp('d.gates.yaml', VALID.replace('issue: internal\n', ''));
+    const { ctx, stderr } = context();
+    await diffGateFile.call(ctx, {}, file);
+    expect(ctx.process.exitCode).toBe(1);
+    expect(stderr()).toContain('has no issue');
+    expect(sdk.issueGateVerificationGateFileV1).not.toHaveBeenCalled();
+  });
+});
+
+// Review round 2 M-7: validate --plan applies the gate-count and technique floors.
+describe('validate --plan floors', () => {
+  it('--min-gates and --require-techniques apply to each deliverable', async () => {
+    const dir = tempDir();
+    mkdirSync(path.join(dir, '.git'));
+    const plan = writeTemp(
+      'plan.md',
+      `# Floors
+
+## D1: One gate
+
+| # | Gate | Technique | Type | Params | Expected | Required |
+|---|------|-----------|------|--------|----------|----------|
+| G1 | Module exists | presence | file_exists | {"path": "src/a.ts"} | EXISTS | |
+`,
+      dir,
+    );
+    const { ctx, stderr } = context();
+    await validateGateFiles.call(ctx, {
+      online: false,
+      'require-techniques': true,
+      'min-gates': 3,
+      plan,
+    });
+    expect(ctx.process.exitCode).toBe(1);
+    expect(stderr()).toMatch(/plan\.md D1: .*3/);
+    expect(stderr()).toMatch(/plan\.md D1: .*pattern/);
+  });
+});
+
+describe('validate --plan, round 3', () => {
+  it('a {dN_uuid} placeholder does not fail the floors (review round 3 F-003)', async () => {
+    const dir = tempDir();
+    mkdirSync(path.join(dir, '.git'));
+    const plan = writeTemp(
+      'plan.md',
+      `# Placeholders
+
+## D1: First
+
+| # | Gate | Technique | Type | Params | Expected | Required |
+|---|------|-----------|------|--------|----------|----------|
+| G1 | Sibling state | state | control_plane | {"issue_id": "{d2_uuid}", "expected_state": "Done"} | PASS | |
+
+## D2: Second
+
+| # | Gate | Technique | Type | Params | Expected | Required |
+|---|------|-----------|------|--------|----------|----------|
+| G1 | Own state | state | control_plane | {"issue_id": "{this_issue_uuid}", "expected_state": "Done"} | PASS | |
+`,
+      dir,
+    );
+    const { ctx, stderr } = context();
+    await validateGateFiles.call(ctx, {
+      online: false,
+      'require-techniques': false,
+      'min-gates': 1,
+      plan,
+    });
+    expect(stderr()).toBe('');
+    expect(ctx.process.exitCode).toBe(0);
+  });
+
+  it('refuses a plan whose bundle names gate files, as deploy --plan does (review round 3 F-050)', async () => {
+    const dir = tempDir();
+    mkdirSync(path.join(dir, '.git'));
+    mkdirSync(path.join(dir, 'deliverables'));
+    writeFileSync(
+      path.join(dir, 'deliverables/D1.md'),
+      '---\nx-levr-gates: D1.gates.yaml\n---\n# D1\n',
+    );
+    writeFileSync(path.join(dir, 'deliverables/D1.gates.yaml'), VALID);
+    const plan = writeTemp(
+      'plan-internal.md',
+      `# Plan
+
+## D1: First
+
+| # | Gate | Technique | Type | Params | Expected | Required |
+|---|------|-----------|------|--------|----------|----------|
+| G1 | Module exists | presence | file_exists | {"path": "src/a.ts"} | EXISTS | |
+`,
+      dir,
+    );
+    const { ctx, stderr } = context();
+    await validateGateFiles.call(ctx, {
+      online: false,
+      'require-techniques': false,
+      plan,
+    });
+    expect(ctx.process.exitCode).toBe(1);
+    expect(stderr()).toContain('one gate source');
+  });
+});
+
+// internal amendment B5: validate --plan reads the plan's Touches table.
+describe('validate --plan reachability (B5)', () => {
+  it('refuses a symbol_referenced gate whose consumer arrives in another deliverable', async () => {
+    const dir = tempDir();
+    mkdirSync(path.join(dir, '.git'));
+    mkdirSync(path.join(dir, 'src'));
+    writeFileSync(
+      path.join(dir, 'src/helper.ts'),
+      'export function helper() {}\n',
+    );
+    const plan = writeTemp(
+      'plan.md',
+      `# Reachability plan
+
+## Touches
+
+| Deliverable | Files |
+|---|---|
+| D1 | \`src/helper.ts\` + \`.test.ts\` |
+| D2 | \`src/caller.ts\` |
+
+## D1: The helper
+
+| # | Gate | Technique | Type | Params | Expected | Required |
+|---|------|-----------|------|--------|----------|----------|
+| G1 | Helper exists | presence | file_exists | {"path": "src/helper.ts"} | EXISTS | |
+| G2 | Helper is used | structure | symbol_referenced | {"symbol": "helper", "scope": "src"} | exit 0 | |
+`,
+      dir,
+    );
+    const { ctx, stderr } = context();
+    await validateGateFiles.call(ctx, {
+      online: false,
+      'require-techniques': false,
+      plan,
+    });
+    expect(ctx.process.exitCode).toBe(1);
+    expect(stderr()).toMatch(
+      /^error: .*plan\.md D1 gate lint: gate 'g2' \[symbol_referenced_no_consumer\]/m,
+    );
   });
 });

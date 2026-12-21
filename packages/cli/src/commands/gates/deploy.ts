@@ -4,7 +4,7 @@ import type { LocalContext } from '../../context.js';
 import type { ChangeReasonCode, DeployFlags } from './gateFileHandler.js';
 
 /** Every code once: a code the API adds or drops fails the typecheck here. */
-const CHANGE_REASON_CODES = Object.keys({
+export const CHANGE_REASON_CODES = Object.keys({
   mis_authored: true,
   decision: true,
   amendment: true,
@@ -32,6 +32,12 @@ refused unless --remove-all says that is meant (or --dry-run). --dry-run
 plans everything and writes nothing. --change-reason and
 --change-reason-code are required by the server to change, make advisory or
 withdraw a gate that has been run, once work on its issue has started.
+
+A gate whose test another issue also uses keeps that test's name when this
+file declares another (the result says "name kept"); --rename-reused renames
+the shared test everywhere instead. Every deploy also runs the server's own
+checks (validate: true): an ambiguous pattern is refused, and advice such as
+a missing standard gate category is printed.
 
 --plan <plan.md> --issue-map D1=internal,D2=internal deploys a legacy plan's
 markdown gate tables, resolving {this_issue_uuid}, {deliverable_issue_uuid}
@@ -92,6 +98,12 @@ Examples:
           'The criterion (AC-D1-2) or decision behind the change (sent as change_ref)',
         placeholder: 'id',
         optional: true,
+      },
+      'rename-reused': {
+        kind: 'boolean',
+        optional: true,
+        brief:
+          'Rename a test other issues share to the name this file declares',
       },
       plan: {
         kind: 'parsed',

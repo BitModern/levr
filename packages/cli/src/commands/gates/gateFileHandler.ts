@@ -14,7 +14,7 @@
  * Exit codes follow the REST deploy result, never the MCP wrapper's
  * `deployed` field (review R1 C8, C28): see `deployExitCode`.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { issueGateVerificationDeployGatesV1 } from '@levr-one/sdk';
@@ -27,11 +27,18 @@ import {
   GATE_FILE_SCHEMA_ID,
   GATE_ID_RE,
   gateFileJsonSchema,
+  gateFileLocator,
+  gateNameKey,
+  judgePreflight,
+  lintGateWording,
+  lintReachability,
+  readPlanTouches,
   parseGateFile,
   parseGateFileForEdit,
   parseLegacyGateTables,
   removeGate,
   renderGateFileMarkdown,
+  REQUIRED_TECHNIQUES as SHARED_REQUIRED_TECHNIQUES,
   resolveIssuePlaceholders,
   stringifyGateFile,
   validateGateFile,
@@ -39,6 +46,7 @@ import {
   type GateEntryInput,
   type GateFile,
   type GateFileDiagnostic,
+  type GateLintFinding,
   type GatePatch,
 } from '@levr/shared/gate-files';
 import { isMap, isScalar, type Document } from 'yaml';
@@ -53,14 +61,10 @@ import {
 
 /**
  * The techniques `--require-techniques` asks for: the Tactician's floor,
- * `REQUIRED_TECHNIQUES` in gate-parser.py (state is checked by its own gate).
+ * `REQUIRED_TECHNIQUES` in the shared lint (the merged gate-parser.py's set:
+ * semantic is recommended, not required; state is checked by its own gate).
  */
-export const REQUIRED_TECHNIQUES = [
-  'presence',
-  'pattern',
-  'structure',
-  'execution',
-] as const;
+export const REQUIRED_TECHNIQUES = SHARED_REQUIRED_TECHNIQUES;
 
 // ---------------------------------------------------------------------------
 // Output helpers
@@ -131,6 +135,92 @@ function loadGateFile(ctx: LocalContext, file: string): Loaded | null {
     return null;
   }
   return { text, file: parsed.file, doc: parsed.doc };
+}
+
+// ---------------------------------------------------------------------------
+// Judge preflight and wording lint (internal, plan internal D11.1)
+// ---------------------------------------------------------------------------
+
+/**
+ * The checkout a gate's repo-relative paths are read against: the nearest
+ * directory at or above `start` that holds `.git`, else `start` itself.
+ */
+export function checkoutRoot(start: string): string {
+  let dir = path.resolve(start);
+  for (;;) {
+    if (existsSync(path.join(dir, '.git'))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return path.resolve(start);
+    dir = parent;
+  }
+}
+
+/**
+ * Run `judgePreflight` and `lintGateWording` on one parsed file and print
+ * every finding: a blocking error, an error the soft fail still reports
+ * without blocking (until internal removes it), or a warning. `where` names
+ * the finding's place (`file:line:col`, or a plan and deliverable). True when
+ * any finding blocks.
+ */
+async function lintFile(
+  ctx: LocalContext,
+  file: GateFile,
+  where: (finding: GateLintFinding) => string,
+  root: string,
+  futureInputs?: ReadonlySet<string>,
+  /**
+   * B5: the deliverable's touched paths (a plan's Touches table) and the one
+   * symbol-mention search of the run (review round 2 L-2: built once per
+   * plan, so its per-scope cache spans every deliverable).
+   */
+  reach?: {
+    touches: readonly string[];
+    symbolMentions: (
+      symbol: string,
+      scope: string,
+    ) => readonly string[] | undefined;
+  },
+): Promise<boolean> {
+  const { nodeJudgeInputResolver } = await import(
+    '@levr/shared/gate-files/plan-bundle'
+  );
+  const findings = [
+    ...judgePreflight(file, {
+      resolveInput: nodeJudgeInputResolver(root),
+      ...(futureInputs ? { futureInputs } : {}),
+    }),
+    ...lintGateWording(file),
+    ...(reach ? lintReachability(file, reach) : []),
+  ];
+  for (const f of findings) {
+    const label =
+      f.severity === 'warning'
+        ? 'warning'
+        : f.blocking
+          ? 'error'
+          : 'error (reported, not yet blocking)';
+    const check = f.rule.startsWith('judge_requirement_')
+      ? 'wording lint'
+      : f.rule.startsWith('judge_')
+        ? 'judge preflight'
+        : 'gate lint';
+    err(
+      ctx,
+      safeText(
+        `${label}: ${where(f)} ${check}: gate '${f.gate}' [${f.rule}] ${f.message}`,
+      ),
+    );
+  }
+  return findings.some((f) => f.blocking);
+}
+
+/** `file:line:col` for a finding in a gate file read from disk. */
+function citeFinding(name: string, file: GateFile) {
+  const locate = gateFileLocator(file);
+  return (f: GateLintFinding): string => {
+    const at = locate?.(f.path);
+    return at ? `${name}:${at.line}:${at.column}` : name;
+  };
 }
 
 /** Write an edit's result atomically, or cite its errors. */
@@ -448,7 +538,39 @@ interface DeployResult {
   forks_deferred?: DeployRow[];
   /** Waivers and overrides revoked because the checks under them changed. */
   excuses_revoked?: number;
+  /** Gates whose type a gate binding switches off: deployed, never checked. */
+  disabled_rows?: DisabledRow[];
+  /** Gate rows processed per issue, and links created per issue. */
+  tests_by_deliverable?: Record<string, number>;
+  links_by_deliverable?: Record<string, number>;
+  /** With `validate: true`: advice that never blocks (`standard_category_missing`). */
+  advisories?: ServerNote[];
+  /** Gates sharing a test kept its name instead of the one declared. */
+  names_kept?: NameKept[];
   error?: unknown;
+}
+
+/** A gate whose type is switched off, and how to turn it back on. */
+interface DisabledRow {
+  deliverable?: string;
+  test_name?: string;
+  gate_type?: string;
+  warning?: string;
+  remedy?: { enable?: { hint?: string }; cli?: { hint?: string } };
+}
+
+/** An expectation warning or an advisory: one gate step, and why. */
+interface ServerNote {
+  code?: string;
+  deliverable?: string;
+  test_name?: string;
+  message?: string;
+}
+
+interface NameKept {
+  deliverable?: string;
+  declared_name?: string;
+  kept_name?: string;
 }
 
 /** The codes the deploy op takes for `change_reason_code`. */
@@ -461,6 +583,8 @@ export type ChangeReasonCode = NonNullable<
 export interface DeployRequestOptions {
   dryRun: boolean;
   sync: boolean;
+  /** Rename a test other issues share when this file declares a new name. */
+  renameReused?: boolean;
   changeReason?: string;
   changeReasonCode?: ChangeReasonCode;
   changeRef?: string;
@@ -535,6 +659,19 @@ function inDeliverable(row: { deliverable?: string }): string {
 }
 
 /** Any server value as one escaped line: a string as is, else its JSON. */
+/** An expectation warning or advisory as one line, never raw JSON. */
+function noteLine(note: unknown): string {
+  if (typeof note !== 'object' || note === null) return text(note);
+  const n = note as ServerNote;
+  if (n.message === undefined) return text(note);
+  const where = n.test_name
+    ? `${text(n.test_name)}${n.deliverable ? ` (${text(n.deliverable)})` : ''}`
+    : n.deliverable
+      ? text(n.deliverable)
+      : '';
+  return `${where ? `${where}: ` : ''}${text(n.message)}${n.code ? ` [${text(n.code)}]` : ''}`;
+}
+
 function text(value: unknown): string {
   return safeText(
     typeof value === 'string' ? value : (JSON.stringify(value) ?? ''),
@@ -574,6 +711,14 @@ function printResult(
     ctx,
     `${head} created ${result.tests_created ?? 0}, updated in place ${result.tests_updated_in_place ?? 0}, unchanged ${result.tests_unchanged ?? 0}, reused ${result.tests_reused ?? 0}, links created ${result.links_created ?? 0}, policy changed ${policies.length}, removed ${removed.length}`,
   );
+  // internal: a deploy of several files says how many gates each issue got.
+  const perIssue = Object.entries(result.tests_by_deliverable ?? {});
+  if (perIssue.length > 1)
+    for (const [issue, gates] of perIssue)
+      out(
+        ctx,
+        `  ${text(issue)}: ${gates} ${gates === 1 ? 'gate' : 'gates'}, links created ${result.links_by_deliverable?.[issue] ?? 0}`,
+      );
   for (const p of policies)
     out(
       ctx,
@@ -592,7 +737,13 @@ function printResult(
       `warning ${rowName(row)}: expected ${textOr(row.expected, '?')}, got ${textOr(row.actual, '?')}`,
     );
   for (const w of result.expectation_warnings ?? [])
-    out(ctx, `warning ${text(w)}`);
+    out(ctx, `warning ${noteLine(w)}`);
+  for (const a of result.advisories ?? []) out(ctx, `advice ${noteLine(a)}`);
+  for (const k of result.names_kept ?? [])
+    out(
+      ctx,
+      `name kept ${textOr(k.kept_name, '(unnamed)')}${inDeliverable(k)}: declared as ${textOr(k.declared_name, '?')}, but another issue shares its test; pass --rename-reused to rename it everywhere`,
+    );
   for (const w of result.integrity_warnings ?? [])
     out(ctx, `warning ${text(w)}`);
   for (const row of result.unconfigured_rows ?? []) {
@@ -621,6 +772,16 @@ function printResult(
     }
     out(ctx, `  help: ${BINDING_HELP_URL}`);
   }
+  // internal: a switched-off type is deployed and never checked; say so.
+  for (const row of result.disabled_rows ?? []) {
+    out(
+      ctx,
+      `warning ${textOr(row.test_name, '(unnamed)')}${inDeliverable(row)}: ${textOr(row.warning, `its type ${textOr(row.gate_type, '?')} is switched off`)}`,
+    );
+    if (row.remedy?.cli?.hint) out(ctx, `  fix: ${text(row.remedy.cli.hint)}`);
+    if (row.remedy?.enable?.hint)
+      out(ctx, `  or: ${text(row.remedy.enable.hint)}`);
+  }
   // PR #5036 review: changes the server did not apply, or undid, are said,
   // or a deferred check change and a revoked waiver look like success.
   for (const row of result.forks_deferred ?? [])
@@ -642,6 +803,31 @@ function printResult(
 }
 
 /**
+ * One SDK call: a thrown error, an HTTP error or an error body is printed
+ * (`refusedLines`) with exit code 1 and gives null; else the data and status.
+ */
+async function sdkCall(
+  ctx: LocalContext,
+  what: string,
+  call: () => Promise<unknown>,
+): Promise<{ data: unknown; status: number | undefined } | null> {
+  let res: { data?: unknown; error?: unknown; response?: { status?: number } };
+  try {
+    res = (await call()) as typeof res;
+  } catch (error) {
+    fail(ctx, `${what} request failed: ${errorMessage(error)}`);
+    return null;
+  }
+  const status = res.response?.status;
+  if (res.error !== undefined || (status !== undefined && status >= 400)) {
+    for (const line of refusedLines(res.error, status)) err(ctx, line);
+    fail(ctx);
+    return null;
+  }
+  return { data: res.data, status };
+}
+
+/**
  * Send gate file texts through the authenticated SDK op and apply the exit
  * rule. Every failure (a rejected call, an HTTP error, a refusal body, a
  * result without `committed`) exits 1. The request body is never printed.
@@ -657,12 +843,17 @@ async function sendGateFiles(
     ctx.process.exitCode = 1;
     return;
   }
-  let res: { data?: unknown; error?: unknown; response?: { status?: number } };
-  try {
-    res = (await issueGateVerificationDeployGatesV1({
+  const res = await sdkCall(ctx, 'deploy', () =>
+    issueGateVerificationDeployGatesV1({
       body: {
         gate_file: texts,
+        // internal: the server's own deploy checks run only with
+        // validate: true. It makes a deploy STRICTER: a pattern the server
+        // finds ambiguous is refused, and advisories and technique-coverage
+        // warnings are added to the result (review M2; see CHANGELOG).
+        validate: true,
         ...(opts.sync ? { sync_plan: true } : {}),
+        ...(opts.renameReused ? { rename_reused: true } : {}),
         ...(opts.dryRun ? { dry_run: true } : {}),
         ...(opts.changeReason !== undefined
           ? { change_reason: opts.changeReason }
@@ -672,18 +863,10 @@ async function sendGateFiles(
           : {}),
         ...(opts.changeRef !== undefined ? { change_ref: opts.changeRef } : {}),
       },
-    })) as typeof res;
-  } catch (error) {
-    fail(ctx, `deploy request failed: ${errorMessage(error)}`);
-    return;
-  }
-  const status = res.response?.status;
-  if (res.error !== undefined || (status !== undefined && status >= 400)) {
-    for (const line of refusedLines(res.error, status)) err(ctx, line);
-    fail(ctx);
-    return;
-  }
-  const data = res.data;
+    }),
+  );
+  if (!res) return;
+  const { data, status } = res;
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     fail(ctx, 'refused: the server answered without a deploy result');
     return;
@@ -711,8 +894,10 @@ async function sendGateFiles(
 // validate (D5.3)
 // ---------------------------------------------------------------------------
 
-export interface ValidateFlags {
+export interface ValidateFlags extends Omit<ChangeFlags, 'workspace-id'> {
   online: boolean;
+  /** A legacy plan whose markdown gate tables are checked instead of files. */
+  plan?: string;
   'min-gates'?: number;
   'require-techniques': boolean;
   'workspace-id'?: string;
@@ -728,8 +913,19 @@ export async function validateGateFiles(
   flags: ValidateFlags,
   ...files: string[]
 ): Promise<void> {
+  if (flags.plan !== undefined) {
+    if (files.length > 0 || flags.online) {
+      fail(
+        this,
+        "--plan checks the plan's own gate tables offline; pass gate files OR --plan, and no --online",
+      );
+      return;
+    }
+    await validateLegacyPlan.call(this, flags.plan, flags);
+    return;
+  }
   if (files.length === 0) {
-    fail(this, 'validate needs at least one gate file');
+    fail(this, 'validate needs at least one gate file (or --plan)');
     return;
   }
   const minGates = flags['min-gates'];
@@ -756,6 +952,27 @@ export async function validateGateFiles(
       for (const e of errors) err(this, cite(file, e));
       continue;
     }
+    // D11.7: a file with no gates checks nothing, so it is an error here
+    // (`deploy --sync --remove-all` is how to mean "remove them all").
+    if (loaded.file.gates.length === 0) {
+      failed = true;
+      err(
+        this,
+        `${file}: has no gates; a gate file checks nothing without one`,
+      );
+      continue;
+    }
+    if (
+      await lintFile(
+        this,
+        loaded.file,
+        citeFinding(file, loaded.file),
+        checkoutRoot(path.dirname(file)),
+      )
+    ) {
+      failed = true;
+      continue;
+    }
     texts.push(loaded.text);
     out(
       this,
@@ -770,10 +987,11 @@ export async function validateGateFiles(
     this.process.exitCode = 0;
     return;
   }
+  // internal: a dry run of a governed change still needs its reason.
   await sendGateFiles(this, texts, {
     dryRun: true,
     sync: false,
-    ...(flags['workspace-id'] ? { workspaceId: flags['workspace-id'] } : {}),
+    ...changeOptions(flags),
   });
 }
 
@@ -789,15 +1007,32 @@ export interface DeployFlags {
   'change-reason'?: string;
   'change-reason-code'?: ChangeReasonCode;
   'change-ref'?: string;
+  /** Rename a test other issues share to the name this file declares. */
+  'rename-reused'?: boolean;
   plan?: string;
   'issue-map'?: string;
   'workspace-id'?: string;
 }
 
+/** The governed-change flags `deploy` and `validate --online` both take. */
+type ChangeFlags = Pick<
+  DeployFlags,
+  'change-reason' | 'change-reason-code' | 'change-ref' | 'workspace-id'
+>;
+
 function requestOptions(flags: DeployFlags): DeployRequestOptions {
   return {
     dryRun: flags['dry-run'],
     sync: flags.sync,
+    ...(flags['rename-reused'] ? { renameReused: true } : {}),
+    ...changeOptions(flags),
+  };
+}
+
+function changeOptions(
+  flags: ChangeFlags,
+): Omit<DeployRequestOptions, 'dryRun' | 'sync'> {
+  return {
     ...(flags['change-reason'] !== undefined
       ? { changeReason: flags['change-reason'] }
       : {}),
@@ -962,6 +1197,137 @@ function resolveFilePlaceholders(
 }
 
 /**
+ * One gate source (D2.4): a plan whose bundle carries gate files is refused.
+ * False (printed, exit code set) when refused or the bundle is unreadable.
+ * Review round 3 F-050: `validate --plan` runs it too, so it never passes a
+ * plan `deploy --plan` refuses.
+ */
+async function oneGateSource(
+  ctx: LocalContext,
+  planPath: string,
+): Promise<boolean> {
+  try {
+    const { listBundleDeliverables } = await import(
+      '@levr/shared/gate-files/plan-bundle'
+    );
+    const withFiles = listBundleDeliverables(path.dirname(planPath)).filter(
+      (d) => d.gateFile !== null,
+    );
+    if (withFiles.length > 0) {
+      fail(
+        ctx,
+        `${planPath} sits in a plan bundle whose deliverables name gate files (x-levr-gates: ${withFiles
+          .map((d) => d.relativePath)
+          .join(
+            ', ',
+          )}); a deliverable has one gate source. Deploy the gate files instead.`,
+      );
+      return false;
+    }
+  } catch (error) {
+    fail(
+      ctx,
+      `${planPath}: its plan bundle could not be read (${errorMessage(error)})`,
+    );
+    return false;
+  }
+  return true;
+}
+
+/** Lint every file of a legacy plan; true when any finding blocks. */
+async function lintLegacyPlan(
+  ctx: LocalContext,
+  planPath: string,
+  legacy: ReturnType<typeof parseLegacyGateTables>,
+  markdown: string,
+): Promise<boolean> {
+  const root = checkoutRoot(path.dirname(planPath));
+  // Amendment B5: a plan's Touches table is the one record of the files a
+  // deliverable changes, so only the --plan paths check reachability.
+  const touches = readPlanTouches(markdown);
+  const { nodeSymbolMentions } = await import(
+    '@levr/shared/gate-files/plan-bundle'
+  );
+  const symbolMentions = nodeSymbolMentions(root);
+  let blocking = false;
+  for (const file of legacy.files) {
+    const deliverable = file.deliverable ?? '?';
+    if (
+      await lintFile(
+        ctx,
+        file,
+        () => `${planPath} ${deliverable}`,
+        root,
+        legacy.futureInputs.get(deliverable),
+        touches.has(deliverable)
+          ? { touches: touches.get(deliverable) ?? [], symbolMentions }
+          : undefined,
+      )
+    )
+      blocking = true;
+  }
+  return blocking;
+}
+
+/**
+ * `validate --plan <legacy plan.md>` (D11.1): the checks `deploy --plan`
+ * runs before any request (the table reader's refusals, then the judge
+ * preflight and wording lint), with no deploy and no issue map.
+ */
+async function validateLegacyPlan(
+  this: LocalContext,
+  planPath: string,
+  flags: Pick<ValidateFlags, 'min-gates' | 'require-techniques'>,
+): Promise<void> {
+  const minGates = flags['min-gates'];
+  if (minGates !== undefined && (!Number.isFinite(minGates) || minGates < 0)) {
+    fail(this, '--min-gates is a non-negative number');
+    return;
+  }
+  const markdown = readText(this, planPath);
+  if (markdown === null) return;
+  if (!(await oneGateSource(this, planPath))) return;
+  const legacy = parseLegacyGateTables(markdown);
+  for (const e of legacy.errors)
+    err(this, safeText(`${planPath}:${e.line} ${e.message}`));
+  for (const w of legacy.warnings)
+    err(this, safeText(`warning: ${planPath}:${w.line} ${w.message}`));
+  if (legacy.files.length === 0 && legacy.errors.length === 0) {
+    fail(this, `${planPath} has no gate tables under a ## Dn: heading`);
+    return;
+  }
+  // Review round 2 M-7: the floors apply to each deliverable, as they do to
+  // each gate file. Round 3 F-003: only the floors, never the whole file
+  // validator, which refuses the {dN_uuid} a legacy plan may use.
+  let floors = false;
+  const floor = (file: GateFile, message: string): void => {
+    floors = true;
+    err(this, safeText(`${planPath} ${file.deliverable ?? '?'}: ${message}`));
+  };
+  for (const file of legacy.files) {
+    if (minGates !== undefined && file.gates.length < minGates)
+      floor(
+        file,
+        `the deliverable has ${file.gates.length} gate(s); at least ${minGates} are required`,
+      );
+    if (flags['require-techniques'])
+      for (const technique of REQUIRED_TECHNIQUES)
+        if (!file.gates.some((g) => g.technique === technique))
+          floor(file, `no gate uses the '${technique}' technique`);
+  }
+  const blocking = await lintLegacyPlan(this, planPath, legacy, markdown);
+  if (legacy.errors.length > 0 || blocking || floors) {
+    fail(this);
+    return;
+  }
+  out(
+    this,
+    `${planPath}: ok (${legacy.files.length} deliverables, ${legacy.files.reduce((n, f) => n + f.gates.length, 0)} gates)`,
+  );
+  this.process.exitCode = 0;
+}
+
+/**
  * `deploy --plan <legacy plan.md> --issue-map D1=internal,...` (D5.11): read the
  * plan's markdown gate tables with D2's `parseLegacyGateTables`, set each
  * file's issue from the issue map, resolve every issue placeholder to a UUID
@@ -994,32 +1360,7 @@ export async function deployLegacyPlan(
   const markdown = readText(this, planPath);
   if (markdown === null) return;
 
-  // One gate source (D2.4): a plan whose bundle carries gate files is refused.
-  try {
-    const { listBundleDeliverables } = await import(
-      '@levr/shared/gate-files/plan-bundle'
-    );
-    const withFiles = listBundleDeliverables(path.dirname(planPath)).filter(
-      (d) => d.gateFile !== null,
-    );
-    if (withFiles.length > 0) {
-      fail(
-        this,
-        `${planPath} sits in a plan bundle whose deliverables name gate files (x-levr-gates: ${withFiles
-          .map((d) => d.relativePath)
-          .join(
-            ', ',
-          )}); a deliverable has one gate source. Deploy the gate files instead.`,
-      );
-      return;
-    }
-  } catch (error) {
-    fail(
-      this,
-      `${planPath}: its plan bundle could not be read (${errorMessage(error)})`,
-    );
-    return;
-  }
+  if (!(await oneGateSource(this, planPath))) return;
 
   const legacy = parseLegacyGateTables(markdown);
   if (legacy.errors.length > 0) {
@@ -1032,6 +1373,12 @@ export async function deployLegacyPlan(
     err(this, safeText(`warning: ${planPath}:${w.line} ${w.message}`));
   if (legacy.files.length === 0) {
     fail(this, `${planPath} has no gate tables under a ## Dn: heading`);
+    return;
+  }
+  // D11.1 (review R3 C6): the judge preflight and wording lint, after the
+  // offline checks and before any request.
+  if (await lintLegacyPlan(this, planPath, legacy, markdown)) {
+    fail(this);
     return;
   }
   const missing = legacy.files
@@ -1275,6 +1622,325 @@ export interface PullFlags {
   'workspace-id'?: string;
 }
 
+interface FetchedExport {
+  issueId: string;
+  yaml: string;
+  unexportable: { name?: string; steps?: number; reason?: string }[];
+  split: { name?: string; gates?: unknown[] }[];
+}
+
+/**
+ * An issue's deployed gates as the server exports them (`pull`, `diff`).
+ * Every failure is printed and sets exit code 1; then null.
+ */
+async function fetchGateFileExport(
+  ctx: LocalContext,
+  issue: string,
+  workspaceId: string | undefined,
+): Promise<FetchedExport | null> {
+  const { issueGateVerificationGateFileV1 } = await import('@levr-one/sdk');
+  const { openGateSession, resolveIssueRef } = await import('./runHandler.js');
+  const session = await openGateSession.call(ctx, workspaceId);
+  if (!session) {
+    ctx.process.exitCode = 1;
+    return null;
+  }
+  const resolved = await resolveIssueRef.call(ctx, issue, session.workspaceId);
+  if (!resolved) {
+    ctx.process.exitCode = 1;
+    return null;
+  }
+  const res = await sdkCall(ctx, 'gate file', () =>
+    issueGateVerificationGateFileV1({ path: { id: resolved.issueId } }),
+  );
+  if (!res) return null;
+  const body = (res.data ?? {}) as GateFileExportBody;
+  if (
+    typeof body.yaml !== 'string' ||
+    !Array.isArray(body.unexportable) ||
+    !Array.isArray(body.split)
+  ) {
+    fail(ctx, 'refused: the server answered without a gate file export');
+    return null;
+  }
+  return {
+    issueId: resolved.issueId,
+    yaml: body.yaml,
+    unexportable: body.unexportable as FetchedExport['unexportable'],
+    split: body.split as FetchedExport['split'],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// diff (internal)
+// ---------------------------------------------------------------------------
+
+export interface DiffFlags {
+  'workspace-id'?: string;
+}
+
+/** `{this_issue_uuid}` / `{deliverable_issue_uuid}` in a file's params as `issueId`. */
+function resolveSelf(file: GateFile, issueId: string): GateFile {
+  const swap = (v: unknown): unknown =>
+    typeof v === 'string'
+      ? v.replace(/\{(?:this|deliverable)_issue_uuid\}/gi, issueId)
+      : Array.isArray(v)
+        ? v.map(swap)
+        : v !== null && typeof v === 'object'
+          ? Object.fromEntries(
+              Object.entries(v as Record<string, unknown>).map(([k, x]) => [
+                k,
+                swap(x),
+              ]),
+            )
+          : v;
+  return {
+    ...file,
+    gates: file.gates.map((g) => ({
+      ...g,
+      params: swap(g.params) as Record<string, unknown>,
+    })),
+  };
+}
+
+/** The fields of a gate that `diff` compares, in print order. */
+const DIFF_FIELDS = [
+  'technique',
+  'type',
+  'params',
+  'expected',
+  'required',
+  'advisory_reason',
+  'description',
+] as const;
+
+/** A value as one comparable, printable string (object keys sorted). */
+function canonical(value: unknown): string {
+  const sortKeys = (v: unknown): unknown =>
+    Array.isArray(v)
+      ? v.map(sortKeys)
+      : v !== null && typeof v === 'object'
+        ? Object.fromEntries(
+            Object.entries(v as Record<string, unknown>)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([k, x]) => [k, sortKeys(x)]),
+          )
+        : v;
+  return JSON.stringify(sortKeys(value)) ?? 'undefined';
+}
+
+/** A gate's value for one field; an empty description is no description. */
+function diffValue(
+  gate: GateFile['gates'][number],
+  field: (typeof DIFF_FIELDS)[number],
+): string {
+  const v = gate[field];
+  if (field === 'description' && v === '') return 'undefined';
+  if (field === 'expected' && typeof v === 'number')
+    return canonical(String(v));
+  return canonical(v);
+}
+
+/**
+ * `levr gates diff <file>`: compare a gate file with the gates deployed on
+ * its issue, gate by gate (matched by name, as the deploy matches them).
+ * Placeholders for the file's own issue are resolved before comparing.
+ * Exit 0 when they agree, 1 when they differ or the check could not run.
+ */
+export async function diffGateFile(
+  this: LocalContext,
+  flags: DiffFlags,
+  file: string,
+): Promise<void> {
+  const loaded = loadGateFile(this, file);
+  if (!loaded) return;
+  if (!loaded.file.issue) {
+    fail(
+      this,
+      `${file} has no issue; set one with levr gates set-issue ${file} --issue <ENG-n>`,
+    );
+    return;
+  }
+  const fetched = await fetchGateFileExport(
+    this,
+    loaded.file.issue,
+    flags['workspace-id'],
+  );
+  if (!fetched) return;
+  const served = parseGateFile(fetched.yaml);
+  if (!served.ok) {
+    fail(this, 'refused: the server exported a gate file that does not parse');
+    return;
+  }
+  // Review H2: the export writes the issue's own id back as
+  // {this_issue_uuid}, so both sides are resolved before comparing; review
+  // round 2 L-1: only the issue's own placeholders, so a {dN_uuid} left in
+  // the file never stops the rest from resolving.
+  const local = resolveSelf(loaded.file, fetched.issueId);
+  const servedFile = resolveSelf(served.file, fetched.issueId);
+
+  // Review round 3 F-004: diff matches by name, so a name twice in the FILE
+  // cannot be compared; say so instead of letting one win.
+  const repeated = (gates: GateFile['gates']): Set<string> => {
+    const count = new Map<string, number>();
+    for (const g of gates)
+      count.set(gateNameKey(g.name), (count.get(gateNameKey(g.name)) ?? 0) + 1);
+    return new Set([...count].filter(([, n]) => n > 1).map(([k]) => k));
+  };
+  const dupLocal = repeated(local.gates);
+  if (dupLocal.size > 0) {
+    for (const g of local.gates.filter(
+      (g, i, all) =>
+        dupLocal.has(gateNameKey(g.name)) &&
+        all.findIndex((o) => gateNameKey(o.name) === gateNameKey(g.name)) === i,
+    ))
+      err(
+        this,
+        safeText(
+          `${file}: gate name '${g.name}' is used more than once (names are compared ignoring case); rename one`,
+        ),
+      );
+    fail(
+      this,
+      'diff matches gates by name, so it cannot compare a name used twice',
+    );
+    return;
+  }
+  // Round 4 L-3: a name the ISSUE already has twice is legacy data; it is
+  // reported, with what the deploy does, and the rest is still compared.
+  const dupServed = repeated(servedFile.gates);
+  const lines: string[] = [];
+  for (const key of dupServed) {
+    const named = servedFile.gates.filter((g) => gateNameKey(g.name) === key);
+    lines.push(
+      `! ${named[0]?.name ?? key} (${named.length} deployed gates share this name; a deploy is refused with GATE_NAME_DUPLICATE_EXISTING until the file removes the extra one, e.g. deploy --sync)`,
+    );
+  }
+
+  const deployed = new Map(
+    servedFile.gates
+      .filter((g) => !dupServed.has(gateNameKey(g.name)))
+      .map((g) => [gateNameKey(g.name), g]),
+  );
+  // Review round 3 F-048 / round 4 M-2: the deploy matches a renamed gate by
+  // its checks, ONE TO ONE: a file gate pairs with a deployed gate only when
+  // each is the other's only candidate; otherwise the deploy refuses it as
+  // ambiguous. Round 4 M-6: gates split out of a cluster have no link of
+  // their own, so they are never rename candidates. Round 4 L-6: a numeric
+  // expected compares as its text, as the deploy stores it.
+  const checks = (g: GateFile['gates'][number]): string =>
+    canonical([
+      g.type,
+      g.technique,
+      g.params,
+      g.expected === undefined ? null : String(g.expected),
+    ]);
+  const splitNames = new Set(
+    fetched.split
+      .flatMap((s) =>
+        (s.gates ?? []).filter((n): n is string => typeof n === 'string'),
+      )
+      .map(gateNameKey),
+  );
+  const localOnly = local.gates.filter(
+    (g) =>
+      !deployed.has(gateNameKey(g.name)) && !dupServed.has(gateNameKey(g.name)),
+  );
+  const deployedOnly = [...deployed.values()].filter(
+    (g) =>
+      !splitNames.has(gateNameKey(g.name)) &&
+      !local.gates.some((l) => gateNameKey(l.name) === gateNameKey(g.name)),
+  );
+  const renamedFrom = new Map<string, GateFile['gates'][number]>();
+  const ambiguous = new Map<string, GateFile['gates'][number][]>();
+  for (const gate of localOnly) {
+    const candidates = deployedOnly.filter((d) => checks(d) === checks(gate));
+    if (candidates.length === 0) continue;
+    const contenders = localOnly.filter(
+      (l) => candidates.length === 1 && checks(l) === checks(candidates[0]!),
+    );
+    if (candidates.length === 1 && contenders.length === 1)
+      renamedFrom.set(gateNameKey(gate.name), candidates[0]!);
+    else ambiguous.set(gateNameKey(gate.name), candidates);
+  }
+  const seen = new Set<string>(dupServed);
+  const fieldLines = (
+    gate: GateFile['gates'][number],
+    there: GateFile['gates'][number],
+    fields: readonly (typeof DIFF_FIELDS)[number][],
+  ): string[] =>
+    fields
+      .filter((f) => diffValue(gate, f) !== diffValue(there, f))
+      .map(
+        (f) =>
+          `    ${f}: deployed ${diffValue(there, f)}, file ${diffValue(gate, f)}`,
+      );
+  for (const gate of local.gates) {
+    const key = gateNameKey(gate.name);
+    if (dupServed.has(key)) continue;
+    seen.add(key);
+    const old = renamedFrom.get(key);
+    if (old) {
+      seen.add(gateNameKey(old.name));
+      lines.push(`~ ${gate.name} (renamed from ${old.name}; same checks)`);
+      // Round 4 M-3: a rename can carry a policy or description change.
+      lines.push(
+        ...fieldLines(gate, old, [
+          'required',
+          'advisory_reason',
+          'description',
+        ]),
+      );
+      continue;
+    }
+    const many = ambiguous.get(key);
+    if (many) {
+      lines.push(
+        `! ${gate.name} (its checks match ${many.length === 1 ? 'a deployed gate another gate in the file also matches' : `${many.length} deployed gates`}: ${many
+          .map((m) => m.name)
+          .join(
+            ', ',
+          )}; the deploy refuses this as ambiguous. Name the one it replaces with rename_from, or keep its old name)`,
+      );
+      continue;
+    }
+    const there = deployed.get(key);
+    if (!there) {
+      lines.push(`+ ${gate.name} (in the file, not deployed)`);
+      continue;
+    }
+    const changed = fieldLines(gate, there, DIFF_FIELDS);
+    if (changed.length === 0) continue;
+    lines.push(`~ ${gate.name}`);
+    lines.push(...changed);
+  }
+  for (const [key, gate] of deployed)
+    if (!seen.has(key))
+      lines.push(`- ${gate.name} (deployed, not in the file)`);
+  // Review round 2 M-4: a split cluster reads as its gates, but the server
+  // still holds one clustered test until a deploy --sync of the file.
+  for (const s of fetched.split)
+    lines.push(
+      `! ${s.name ?? '(unnamed)'} (deployed as one clustered test; the export splits it into ${(s.gates ?? []).length} gates, and deploy --sync of the file replaces it)`,
+    );
+  for (const u of fetched.unexportable)
+    lines.push(
+      `? ${u.name ?? '(unnamed)'} (deployed, cannot be compared${u.reason ? `: ${u.reason}` : ''})`,
+    );
+
+  if (lines.length === 0) {
+    out(
+      this,
+      `${file}: matches ${loaded.file.issue} (${local.gates.length} ${local.gates.length === 1 ? 'gate' : 'gates'})`,
+    );
+    this.process.exitCode = 0;
+    return;
+  }
+  out(this, `${file} differs from ${loaded.file.issue}:`);
+  for (const line of lines) out(this, safeText(line));
+  this.process.exitCode = 1;
+}
+
 interface GateFileExportBody {
   issue?: unknown;
   yaml?: unknown;
@@ -1293,48 +1959,10 @@ export async function pullGateFile(
   flags: PullFlags,
   issue: string,
 ): Promise<void> {
-  const { issueGateVerificationGateFileV1 } = await import('@levr-one/sdk');
-  const { openGateSession, resolveIssueRef } = await import('./runHandler.js');
-  const session = await openGateSession.call(this, flags['workspace-id']);
-  if (!session) {
-    this.process.exitCode = 1;
-    return;
-  }
-  const resolved = await resolveIssueRef.call(this, issue, session.workspaceId);
-  if (!resolved) {
-    this.process.exitCode = 1;
-    return;
-  }
-  let res: { data?: unknown; error?: unknown; response?: { status?: number } };
-  try {
-    res = (await issueGateVerificationGateFileV1({
-      path: { id: resolved.issueId },
-    })) as typeof res;
-  } catch (error) {
-    fail(this, `gate file request failed: ${errorMessage(error)}`);
-    return;
-  }
-  const status = res.response?.status;
-  if (res.error !== undefined || (status !== undefined && status >= 400)) {
-    for (const line of refusedLines(res.error, status)) err(this, line);
-    fail(this);
-    return;
-  }
-  const body = (res.data ?? {}) as GateFileExportBody;
-  if (
-    typeof body.yaml !== 'string' ||
-    !Array.isArray(body.unexportable) ||
-    !Array.isArray(body.split)
-  ) {
-    fail(this, 'refused: the server answered without a gate file export');
-    return;
-  }
-  const unexportable = body.unexportable as {
-    name?: string;
-    steps?: number;
-    reason?: string;
-  }[];
-  const split = body.split as { name?: string; gates?: unknown[] }[];
+  const fetched = await fetchGateFileExport(this, issue, flags['workspace-id']);
+  if (!fetched) return;
+  const { yaml, unexportable, split } = fetched;
+  const body = { yaml };
 
   if (unexportable.length > 0) {
     for (const u of unexportable)
@@ -1358,8 +1986,15 @@ export async function pullGateFile(
       return;
     }
   }
+  // internal: a split cluster makes the file look migrated while the
+  // server still holds one clustered test; say what a deploy does to it.
   for (const s of split)
-    err(this, `${s.name ?? '(unnamed)'} → ${(s.gates ?? []).length} gates`);
+    err(
+      this,
+      safeText(
+        `${s.name ?? '(unnamed)'} → ${(s.gates ?? []).length} gates: still one clustered test on the server. Deploying this file adds the ${(s.gates ?? []).length} gates beside it; deploy --sync also removes the cluster (try --sync --dry-run first).`,
+      ),
+    );
 
   if (flags.out === undefined) {
     this.process.stdout.write(body.yaml);

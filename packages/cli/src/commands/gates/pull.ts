@@ -11,7 +11,9 @@ export const gatesPullCommand = buildCommand({
 (or print it). When some gates cannot be held by a gate file, they are
 listed and nothing is written, unless --partial: then the rest is written
 marked partial: true, which deploy --sync refuses. A clustered test the
-server exports one gate per step is listed as "<name> → N gates".
+server exports one gate per step is listed as "<name> → N gates": it stays
+one clustered test on the server until a deploy --sync of the file removes
+it (a plain deploy adds the N gates beside it).
 
 --out is never replaced without --force.
 

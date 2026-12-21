@@ -30,6 +30,7 @@ import { gatesStatusCommand } from './commands/gates/status.js';
 import { gatesWaitCommand } from './commands/gates/wait.js';
 import { gatesAddCommand } from './commands/gates/add.js';
 import { gatesDeployCommand } from './commands/gates/deploy.js';
+import { gatesDiffCommand } from './commands/gates/diff.js';
 import { gatesEditCommand } from './commands/gates/edit.js';
 import { gatesInitCommand } from './commands/gates/init.js';
 import { gatesPullCommand } from './commands/gates/pull.js';
@@ -90,6 +91,7 @@ const gatesRoutes = buildRouteMap({
     // internal (plan internal D5): author, check, deploy and edit gate files.
     add: gatesAddCommand,
     deploy: gatesDeployCommand,
+    diff: gatesDiffCommand,
     edit: gatesEditCommand,
     init: gatesInitCommand,
     pull: gatesPullCommand,
