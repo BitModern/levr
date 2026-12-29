@@ -2,9 +2,9 @@
  * Cross-process advisory file lock for coordinating token refresh.
  *
  * Problem: each MCP process has its own OAuthClient with a per-process
- * refreshPromise dedup. When multiple MCP processes (tq-backender-proxy,
- * tq-agent-bridge, etc.) hit an expired access token at roughly the same
- * time, they ALL POST /v1/oauth/token with the same refresh token. The
+ * refreshPromise dedup. When multiple MCP processes (for example one
+ * qinetic-mcp per agent session) hit an expired access token at roughly the
+ * same time, they ALL POST /v1/oauth/token with the same refresh token. The
  * backend rotates the refresh token on first request; subsequent requests
  * see invalid_grant (400). After CLEAR_TOKENS_AFTER_FAILURES (3)
  * consecutive 400s, clearTokens() wipes the environment entry entirely.
