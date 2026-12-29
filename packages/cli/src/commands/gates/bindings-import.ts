@@ -14,8 +14,9 @@ writes nothing. One line per entry:
   differs  stored differently; reported and NOT overwritten
   update   the disabled placeholder a workspace starts with; filled in
   replace  with --replace: any differing binding the file names; with
-           --replace-judge: a judge gate type's differing binding
-           (spec_conformance, behavioral_intent, edge_case_coverage);
+           --replace-judge: a differing binding of a semantic code check
+           (spec_conformance, behavioral_intent, edge_case_coverage) or
+           of the UX flow check (ux_flow);
            replaced as the file says; what changed is printed (the
            enabled flag and the config keys, never a config value)
   delete   the entry says "delete": true; the stored binding is removed
@@ -24,9 +25,9 @@ A binding the file does not mention is never touched: deletes are explicit.
 Running the same import twice writes nothing the second time.
 
 --replace-judge confirms that a differing binding of one of the three
-judge gate types is replaced (the dry run shows "replace"). Without it such
-a row is "differs" and not written; every other differing row is "differs"
-whatever the flag says.
+semantic code checks, or of the UX flow check (ux_flow), is replaced (the dry
+run shows "replace"). Without it such a row is "differs" and not written;
+every other differing row is "differs" whatever the flag says.
 
 --replace confirms that EVERY differing binding the file names is replaced,
 whatever its gate type (it implies --replace-judge). A binding the file does
@@ -87,7 +88,7 @@ Examples:
         kind: 'boolean',
         optional: true,
         brief:
-          'Replace a differing judge binding (the three judge gate types only)',
+          'Replace a differing judge binding (the three semantic code checks and the UX flow check only)',
       },
       // [issue:internal] Any gate type; implies --replace-judge.
       replace: {

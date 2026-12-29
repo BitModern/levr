@@ -44,6 +44,12 @@ export const zIssueGateVerificationReportGateResultsV1Body = /* @__PURE__ */ z.o
 }).optional(),
   rerun: z.boolean().optional(),
   previous_run_id: z.number().optional(),
+  ux_flow_evidence: z.object({
+  recording_id: z.string(),
+  trace_id: z.string(),
+  frames_id: z.string().nullable().optional(),
+  input: z.enum(["video", "frames"]),
+}).optional(),
 })),
   commit_sha: z.string().optional(),
   claim_token: z.string().optional(),
@@ -132,6 +138,17 @@ export const zIssueGateVerificationReportGateResultsV1Data = /* @__PURE__ */ z.o
     'id': z.string(),
   }),
   url: z.literal('/v1/issue/{id}/gate-results'),
+});
+
+export const zIssueGateVerificationUxFlowInputV1Data = /* @__PURE__ */ z.object({
+  path: z.object({
+    'id': z.string(),
+  }),
+  query: z.object({
+    'recording_id': z.string(),
+    'link_id': z.string(),
+  }).optional(),
+  url: z.literal('/v1/issue/{id}/ux-flow-input'),
 });
 
 export const zIssueGateVerificationClaimGateAttemptV1Data = /* @__PURE__ */ z.object({

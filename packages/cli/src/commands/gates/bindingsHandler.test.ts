@@ -9,8 +9,15 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import {
+  generateHelpTextForAllCommands,
+  type Application,
+  type CommandContext,
+} from '@stricli/core';
+import { parsePayload, planBindingImport } from '@levr/shared';
 import { describe, expect, it, vi } from 'vitest';
 
+import { app } from '../../app.js';
 import {
   buildSingleBinding,
   configTextFor,
@@ -23,6 +30,7 @@ import {
   type BindingsReply,
   type BindingsSetFlags,
   type BindingsSetMode,
+  type ImportOpts,
 } from './bindingsHandler.js';
 
 /**
@@ -135,6 +143,127 @@ function deps(
 }
 
 const IMPORT = { 'dry-run': false } as const;
+
+/**
+ * The help `levr gates bindings <name> --help` prints: the whole text with
+ * its line breaks folded, and the line of one flag.
+ */
+function helpOf(name: 'import' | 'export' | 'add' | 'set') {
+  const route = `levr gates bindings ${name}`;
+  // Stricli types this for the base context, but it only reads the docs: it
+  // never runs a command, so no command sees a context without a logger.
+  const documented = app as unknown as Application<CommandContext>;
+  const printed = generateHelpTextForAllCommands(documented).find(
+    ([command]) => command === route,
+  )?.[1];
+  if (!printed) throw new Error(`no help printed for ${route}`);
+  return {
+    text: printed.replace(/\s+/g, ' '),
+    // An optional switch prints as `[--flag/--noFlag]  what it does`.
+    flag: (flag: string) =>
+      printed.split('\n').find((l) => l.trim().startsWith(`[--${flag}/`)) ?? '',
+  };
+}
+
+// [issue:internal] D7.5 — "semantic code check" is the customer name of
+// the three code-reading gate types; "judge" is the program that answers.
+describe('gates bindings wording', () => {
+  it('user-facing binding messages say semantic code check', async () => {
+    const help = helpOf('import');
+    expect(help.text).toMatch(
+      /semantic code check \(spec_conformance, behavioral_intent, edge_case_coverage\)/,
+    );
+    expect(help.flag('replace-judge')).toContain('semantic code checks');
+
+    // What an import prints for a replaced and for a differing row.
+    const d = deps({
+      importReply: () => ({
+        status: 200,
+        body: {
+          dry_run: true,
+          definitions: [],
+          bindings: [
+            row('spec_conformance', 'replace', false),
+            row('behavioral_intent', 'differs', false),
+          ],
+        },
+      }),
+    });
+    const out = await executeBindingsImport(
+      { 'dry-run': true, 'replace-judge': true },
+      'agv.json',
+      d,
+    );
+    expect(out.stdout).toContain('spec_conformance');
+    for (const text of [
+      help.text,
+      helpOf('export').text,
+      helpOf('add').text,
+      helpOf('set').text,
+      out.stdout,
+      out.stderr,
+    ]) {
+      expect(text).not.toMatch(/judge gate/i);
+    }
+  });
+
+  it('replace-judge help names the UX flow check', async () => {
+    // The server's own planner answers, over a stored ux_flow binding that
+    // differs from the file's and a typecheck binding that differs too.
+    const file = {
+      bindings: [
+        { gate_key: 'ux_flow', config: { judge: 'gemini' } },
+        { gate_key: 'typecheck', config: { cmd: { typecheck: 'make check' } } },
+      ],
+    };
+    const stored = [
+      { gate_key: 'ux_flow', config: { judge: 'claude' } },
+      { gate_key: 'typecheck', config: { cmd: { typecheck: 'yarn check' } } },
+    ].map((b, i) => ({
+      ...b,
+      id: `b-${i}`,
+      repo_key: null,
+      path_prefix: null,
+      enabled: true,
+    }));
+    const d = {
+      ...deps({ files: { 'judges.json': JSON.stringify(file) } }),
+      importConfig: (raw: unknown, dryRun: boolean, opts?: ImportOpts) =>
+        Promise.resolve({
+          status: 200,
+          body: {
+            dry_run: dryRun,
+            definitions: [],
+            bindings: planBindingImport(
+              parsePayload(raw),
+              { bindings: stored, definitions: [] },
+              opts,
+            ).bindings.map((b) => ({
+              ...b,
+              applied: !dryRun && b.action === 'replace',
+            })),
+          },
+        }),
+    };
+    const out = await executeBindingsImport(
+      { 'dry-run': false, 'replace-judge': true },
+      'judges.json',
+      d,
+    );
+    expect(out.stdout).toContain(
+      'replace  ux_flow [workspace-wide]  (the stored binding is replaced)',
+    );
+    expect(out.stdout).toContain('differs  typecheck [workspace-wide]');
+    expect(out.stdout).toContain('# Applied: 1 row(s) written.');
+
+    // So the help names it, in the text and on the flag itself.
+    const help = helpOf('import');
+    expect(help.text).toMatch(
+      /--replace-judge confirms that [^.]*UX flow check \(ux_flow\)[^.]* is replaced/,
+    );
+    expect(help.flag('replace-judge')).toContain('UX flow check');
+  });
+});
 
 describe('gates bindings import', () => {
   it('applies by default: sends the file as chosen, without dry_run', async () => {

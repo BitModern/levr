@@ -13,12 +13,15 @@ import { defaultEnv, whichSync } from '@levr/mcp-harnesses/node';
 import {
   buildJudgeSetupPrompt,
   isJudgePresetId,
+  isJudgeSettingKey,
   JUDGE_GATE_KEYS,
   JUDGE_PRESET_IDS,
   JUDGE_PRESETS,
   jsonEqual,
+  judgeReadsEvidence,
   parsePayload,
   PayloadError,
+  UX_FLOW_JUDGE_KEY,
   validatePayload,
 } from '@levr/shared';
 
@@ -42,6 +45,7 @@ import {
   configuredChangeLines,
   type ConfiguredChanges,
 } from './configured-changes.js';
+import { canRunJudge } from './judgeHandler.js';
 
 /**
  * [issue:internal] `levr gates setup` (plan internal D7).
@@ -61,6 +65,11 @@ import {
  * 4. **Judge.** `JUDGE_PRESETS` binaries on PATH: one is used, several are
  *    offered in a select with NO default, none prints
  *    `buildJudgeSetupPrompt` and writes no judge binding.
+ *    **UX flow judge** (internal D3.6): a separate question offering only
+ *    the judges on PATH that read images or video, nothing pre-selected;
+ *    when none can, setup says so and binds nothing. A stored setting at
+ *    the tier is kept. `--ux-flow-judge` answers it (DEC-9909); under
+ *    `--yes`, `--judge` also sets it when that judge reads images or video.
  * 5. **Command slots** (`detectCommandSlots`), each offered UNSELECTED: a
  *    slot is in the payload only after the person chose it.
  * 6. **Write.** A NESTED payload (`{ cmd: { test: { unit } } }`), a dry-run
@@ -87,6 +96,12 @@ export interface SetupFlags {
   /** Ask nothing; accept only what was explicitly passed. */
   yes: boolean;
   judge?: string;
+  /**
+   * [issue:internal] D3.6 DEC-9909 — the UX flow judge: a preset that reads
+   * images or video. Answers the UX flow question; under --yes it overrides
+   * the UX flow judge --judge would set.
+   */
+  'ux-flow-judge'?: string;
   'workspace-id'?: string;
 }
 
@@ -147,6 +162,8 @@ export interface SetupDeps {
   ssh: RunCommand;
   /** Is this program on PATH? */
   which: (bin: string) => boolean;
+  /** Can `levr gates judge` run this program? On Windows PATH is not enough. */
+  runsJudge: (bin: string) => boolean;
   readFile: ReadRepoFile;
   prompts: SetupPrompts;
   /** Log in and pick the workspace; called once the repository is known. */
@@ -235,6 +252,22 @@ function serverMessage(body: unknown, status: number): string {
 const sameKey = (a: string | null | undefined, b: string | null | undefined) =>
   a != null && b != null && a.toLowerCase() === b.toLowerCase();
 
+/**
+ * [issue:internal] D3.6 — the judges on PATH a UX flow check can use: those
+ * that read the recording's video or its images. A judge that reads neither
+ * is never offered for it.
+ */
+const readsEvidence = (id: (typeof JUDGE_PRESET_IDS)[number]) =>
+  judgeReadsEvidence(JUDGE_PRESETS[id].media);
+
+/** Every preset that reads images or video, in preset order: `codex, claude, gemini`. */
+const UX_FLOW_CAPABLE_PRESETS =
+  JUDGE_PRESET_IDS.filter(readsEvidence).join(', ');
+
+/** What setup says when no judge on PATH can read a UX flow recording. */
+export const NO_UX_FLOW_JUDGE_MESSAGE =
+  'No judge you have set up can read images or video, so UX flow checks will be reported as not configured.';
+
 function tierLabel(repoKey: string | null | undefined): string {
   return repoKey ? repoKey : 'workspace-wide';
 }
@@ -244,7 +277,7 @@ function describeConfig(
   gateKey: string,
   config: Record<string, unknown>,
 ): string {
-  if ((JUDGE_GATE_KEYS as readonly string[]).includes(gateKey)) {
+  if (isJudgeSettingKey(gateKey)) {
     const judge = config['judge'];
     if (typeof judge === 'string') return `judge: ${judge}`;
     if (judge && typeof judge === 'object') {
@@ -281,7 +314,8 @@ function storedJudgeLabel(row: ExportedBinding): string {
 
 /** The slot a written binding configures, for messages: `cmd.typecheck (typecheck)`. */
 function slotName(entry: SetupEntry): string {
-  if ((JUDGE_GATE_KEYS as readonly string[]).includes(entry.gate_key)) {
+  if (entry.gate_key === UX_FLOW_JUDGE_KEY) return 'UX flow judge';
+  if (isJudgeSettingKey(entry.gate_key)) {
     return `${entry.gate_key} judge`;
   }
   const cmd = entry.config['cmd'];
@@ -406,6 +440,23 @@ async function runSetup(
       2,
       `--judge "${flags.judge}" is not a judge preset (${JUDGE_PRESET_IDS.join(', ')}). A custom judge is set up over MCP: run without --judge to print the prompt.`,
     );
+  }
+  // [issue:internal] D3.6 DEC-9909 — the same refusal path as a bad --judge:
+  // exit 2 before anything is read or written. A UX flow judge must read the
+  // recording (fail closed).
+  const uxFlowFlag = flags['ux-flow-judge'];
+  if (uxFlowFlag !== undefined) {
+    if (!isJudgePresetId(uxFlowFlag)) {
+      fail(
+        2,
+        `--ux-flow-judge "${uxFlowFlag}" is not a judge preset (${JUDGE_PRESET_IDS.join(', ')}). A custom judge is set up over MCP.`,
+      );
+    } else if (!readsEvidence(uxFlowFlag)) {
+      fail(
+        2,
+        `--ux-flow-judge ${uxFlowFlag} cannot read images or video. Judges that can: ${UX_FLOW_CAPABLE_PRESETS}.`,
+      );
+    }
   }
 
   // 1. The repository: git root and origin, an ssh alias resolved.
@@ -556,7 +607,7 @@ async function runSetup(
       const checked = answered(
         await deps.prompts.multiselect<string>({
           message:
-            'Several judge CLIs are on PATH. Toggle the one the judge gates should run (Space), then Enter. Enter with none checked chooses later.',
+            'Several judge CLIs are on PATH. Toggle the one the semantic code checks should run (Space), then Enter. Enter with none checked chooses later.',
           options: detected.map((id) => ({ value: id, label: id })),
           initialValues: [], // nothing is pre-selected
           required: false, // Enter with nothing checked means "choose later"
@@ -572,7 +623,9 @@ async function runSetup(
         judge = checked[0]!;
         out.push(`Judge: ${judge} (chosen)`);
       } else {
-        out.push('Judge: none chosen (the judge gates stay unconfigured)');
+        out.push(
+          'Judge: none chosen (the semantic code checks stay unconfigured)',
+        );
       }
       break;
     }
@@ -610,6 +663,93 @@ async function runSetup(
     }
     if (keep) {
       for (const key of JUDGE_GATE_KEYS) entries.push(atTier(key, { judge }));
+    }
+  }
+
+  // 4b. [issue:internal] D3.6 — the UX flow judge, its own question. Only a
+  // judge that reads images or video is offered; none is ever picked for the
+  // person (D3.7: a judge is always an explicit choice); a stored setting at
+  // this tier is kept as it is.
+  // DEC-9909: --ux-flow-judge answers the question (already checked to read
+  // images or video); under --yes, --judge sets it when that judge can.
+  const uxReaders = detected.filter(readsEvidence);
+  const uxCapable = uxReaders.filter((id) =>
+    deps.runsJudge(JUDGE_PRESETS[id].bin),
+  );
+  const uxStored = storedAtTier(UX_FLOW_JUDGE_KEY);
+  const yesJudge =
+    !interactive && flags.judge !== undefined && isJudgePresetId(flags.judge)
+      ? flags.judge
+      : null;
+  // A judge a flag names is written all the same: another machine may run it.
+  const warnIfNotRunnable = (id: string) => {
+    if (!isJudgePresetId(id) || deps.runsJudge(JUDGE_PRESETS[id].bin)) return;
+    out.push(
+      `Warning: levr gates judge cannot run ${id} on this machine: it is not installed, or on Windows only as a .cmd or .bat script, not a native program (.exe).`,
+    );
+  };
+  if (uxStored) {
+    out.push(
+      `UX flow judge: kept the existing setting (${storedJudgeLabel(uxStored)}).` +
+        (uxFlowFlag !== undefined
+          ? ` --ux-flow-judge ${uxFlowFlag} is not written over it.`
+          : ''),
+    );
+  } else if (uxFlowFlag !== undefined) {
+    out.push(`UX flow judge: ${uxFlowFlag} (--ux-flow-judge)`);
+    entries.push(atTier(UX_FLOW_JUDGE_KEY, { judge: uxFlowFlag }));
+    warnIfNotRunnable(uxFlowFlag);
+  } else if (yesJudge !== null) {
+    if (readsEvidence(yesJudge)) {
+      out.push(
+        `UX flow judge: ${yesJudge} (from --judge; pass --ux-flow-judge to choose another)`,
+      );
+      entries.push(atTier(UX_FLOW_JUDGE_KEY, { judge: yesJudge }));
+      warnIfNotRunnable(yesJudge);
+    } else {
+      out.push(
+        `UX flow judge: not written: ${yesJudge} cannot read images or video. Pass --ux-flow-judge with one that can (${UX_FLOW_CAPABLE_PRESETS}).`,
+      );
+    }
+  } else if (uxCapable.length === 0) {
+    out.push(
+      uxReaders.length === 0
+        ? NO_UX_FLOW_JUDGE_MESSAGE
+        : `UX flow judge: not offered: levr gates judge cannot run ${uxReaders.join(', ')} as installed here. On Windows it needs a native program (.exe), not a .cmd or .bat script.`,
+    );
+  } else if (!interactive) {
+    out.push(
+      `UX flow judge: not written (--yes takes only what was passed). Judges here that can read the recording: ${uxCapable.join(', ')}.`,
+    );
+  } else {
+    for (;;) {
+      const checked = answered(
+        await deps.prompts.multiselect<string>({
+          message:
+            'UX flow checks need a judge that can read the recording. Toggle the one to use (Space), then Enter. Enter with none checked chooses later.',
+          options: uxCapable.map((id) => ({ value: id, label: id })),
+          initialValues: [], // nothing is pre-selected
+          required: false, // Enter with nothing checked means "choose later"
+        }),
+      );
+      if (checked.length > 1) {
+        out.push(
+          `Choose one UX flow judge, not ${checked.length} (${checked.join(', ')}). Asking again.`,
+        );
+        continue;
+      }
+      const uxJudge = checked[0];
+      // Re-checked against the offered list: only a judge that reads the
+      // evidence is ever written (fail closed).
+      if (uxJudge !== undefined && (uxCapable as string[]).includes(uxJudge)) {
+        out.push(`UX flow judge: ${uxJudge} (chosen)`);
+        entries.push(atTier(UX_FLOW_JUDGE_KEY, { judge: uxJudge }));
+      } else {
+        out.push(
+          'UX flow judge: none chosen (UX flow checks stay unconfigured)',
+        );
+      }
+      break;
     }
   }
 
@@ -942,6 +1082,7 @@ function liveDeps(
     // The `which:` signal mcp-harnesses detects clients with: a PATH scan
     // that spawns nothing.
     which: (bin) => whichSync(bin, defaultEnv()),
+    runsJudge: canRunJudge,
     readFile: (p) => {
       try {
         return fs.readFileSync(p, 'utf8');
@@ -1058,16 +1199,28 @@ export async function gatesSetupStatus(
           ?.repository?.repo_key ?? null;
     }
   }
-  const here = stored.filter(
+  const storedHere = stored.filter(
     (b) =>
-      b.enabled !== false &&
       (b.path_prefix ?? null) === null &&
       ((b.repo_key ?? null) === null || b.repo_key === repoKey),
   );
+  const here = storedHere.filter((b) => b.enabled !== false);
   const applies = (gateKey: string) => here.some((b) => b.gate_key === gateKey);
   const missing: string[] = [];
   if (!(JUDGE_GATE_KEYS as readonly string[]).some(applies)) {
     missing.push('judge');
+  }
+  // [issue:internal] D3.6 — the UX flow judge is its own setting: missing
+  // while unbound, but only when a judge on PATH could fill it, so a machine
+  // with no such judge is not asked again on every run. A row switched off on
+  // purpose counts as set: setup keeps it and asks nothing.
+  if (
+    !storedHere.some((b) => b.gate_key === UX_FLOW_JUDGE_KEY) &&
+    JUDGE_PRESET_IDS.some(
+      (id) => readsEvidence(id) && deps.runsJudge(JUDGE_PRESETS[id].bin),
+    )
+  ) {
+    missing.push('UX flow judge');
   }
   const proposals: SlotProposal[] = detectCommandSlots(
     repo.context.root,

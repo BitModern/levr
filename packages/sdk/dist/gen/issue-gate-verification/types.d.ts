@@ -41,6 +41,12 @@ export type IssueGateVerificationReportGateResultsV1Body = {
 };
   rerun?: boolean;
   previous_run_id?: number;
+  ux_flow_evidence?: {
+  recording_id: string;
+  trace_id: string;
+  frames_id?: string | null | null;
+  input: "video" | "frames";
+};
 }>;
   commit_sha?: string;
   claim_token?: string;
@@ -151,6 +157,22 @@ export type IssueGateVerificationReportGateResultsV1Data = {
 export type IssueGateVerificationReportGateResultsV1Responses = unknown;
 
 export type IssueGateVerificationReportGateResultsV1Errors = unknown;
+
+export type IssueGateVerificationUxFlowInputV1Data = {
+  body?: never;
+  path: {
+    id: string;
+  };
+  query?: {
+    recording_id: string;
+    link_id: string;
+  };
+  url: '/v1/issue/{id}/ux-flow-input';
+};
+
+export type IssueGateVerificationUxFlowInputV1Responses = unknown;
+
+export type IssueGateVerificationUxFlowInputV1Errors = unknown;
 
 export type IssueGateVerificationClaimGateAttemptV1Data = {
   body: GateClaimRequestDto;

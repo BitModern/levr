@@ -19,11 +19,11 @@ and refusals. A governed change (a gate that has run, on an issue whose work
 has started) needs --change-reason and --change-reason-code here too, as it
 does on deploy.
 
-Each judge gate (spec_conformance, behavioral_intent, edge_case_coverage) is
-also checked offline: its path must name exactly one readable file in the
-checkout, and its question is linted for wording a judge reads badly. A
-blocking finding exits 1; warnings print and the file still passes. A file
-with no gates is an error.
+Each semantic code check (spec_conformance, behavioral_intent,
+edge_case_coverage) is also checked offline: its path must name exactly one
+readable file in the checkout, and its question is linted for wording a judge
+reads badly. A blocking finding exits 1; warnings print and the file still
+passes. A file with no gates is an error.
 
 --plan <plan.md> checks a legacy plan's markdown gate tables the same way,
 without deploying (the checks levr gates deploy --plan runs first).

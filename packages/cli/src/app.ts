@@ -22,6 +22,7 @@ import { gatesChangedCoverageCommand } from './commands/gates/changed-coverage.j
 import { gatesDependencyAuditCommand } from './commands/gates/dependency-audit.js';
 import { gatesFailsOnBaseCommand } from './commands/gates/fails-on-base.js';
 import { gatesInspectCommand } from './commands/gates/inspect.js';
+import { gatesJudgeCommand } from './commands/gates/judge.js';
 import { gatesMutationScoreCommand } from './commands/gates/mutation-score.js';
 import { gatesRefsCommand } from './commands/gates/refs.js';
 import { gatesRunCommand } from './commands/gates/run.js';
@@ -114,6 +115,8 @@ const gatesRoutes = buildRouteMap({
     // internal D5: the symbol_referenced gate's runner.
     refs: gatesRefsCommand,
     run: gatesRunCommand,
+    // internal D6: walk, judge and report a ux_flow gate in one command.
+    judge: gatesJudgeCommand,
     // internal (plan internal D7): detect, propose, confirm, write, read back.
     setup: gatesSetupCommand,
     status: gatesStatusCommand,

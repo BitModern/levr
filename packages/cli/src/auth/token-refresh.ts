@@ -88,8 +88,11 @@ function sameServer(stored: StoredCredentials, apiUrl: string): boolean {
   return stored.api_url.replace(/\/+$/, '') === apiUrl.replace(/\/+$/, '');
 }
 
+/** The refresh failed for now; the stored login is kept. */
+export class TransientRefreshError extends Error {}
+
 function transientFailure(reason: string): Error {
-  return new Error(
+  return new TransientRefreshError(
     `Token refresh failed (${reason}). Your login is kept; try again, or run 'levr auth login' if it keeps failing.`,
   );
 }

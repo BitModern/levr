@@ -6,8 +6,15 @@
  * replace_judge.
  */
 import { buildJudgeSetupPrompt, JUDGE_GATE_KEYS } from '@levr/shared';
-import { describe, expect, it, vi } from 'vitest';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { LocalContext } from '../../context.js';
+import { canRunJudge } from './judgeHandler.js';
+import { gatesSetupCommand } from './setup.js';
 import {
   executeGatesSetup,
   gatesSetupStatus,
@@ -133,6 +140,8 @@ interface Fixture {
   remote?: string | null;
   inRepo?: boolean;
   onPath?: string[];
+  /** What `levr gates judge` can run; every program on PATH unless set. */
+  runsJudge?: (bin: string) => boolean;
   files?: Record<string, string>;
   stored?: Stored[];
   /** The resolve reply; the second call (the read-back) reuses it unless set. */
@@ -175,6 +184,7 @@ function fixture(f: Fixture = {}) {
     git,
     ssh: vi.fn(f.ssh ?? (() => ({ code: 255, stdout: '' }))),
     which: (bin) => onPath.has(bin),
+    runsJudge: f.runsJudge ?? ((bin) => onPath.has(bin)),
     readFile: (p) => files[p] ?? null,
     prompts: f.prompts ?? scripted({}),
     resolveRemote: vi.fn(() => {
@@ -376,7 +386,8 @@ describe('levr gates setup', () => {
 
   it('detected slots: one checked slot is written, with a judge alongside', async () => {
     const prompts = scripted({
-      multiselect: [['lint'], []],
+      // UX flow judge: none (internal); then the lint slot; edit none.
+      multiselect: [[], ['lint'], []],
       confirm: [false, true],
     });
     const { deps, imports } = fixture({
@@ -441,7 +452,8 @@ describe('levr gates setup', () => {
   });
 
   it('one judge on PATH is used, and setup says so', async () => {
-    const prompts = scripted({ confirm: [false, true] });
+    // UX flow judge: none (internal). Create: no; apply: yes.
+    const prompts = scripted({ multiselect: [[]], confirm: [false, true] });
     const { deps, imports } = fixture({ onPath: ['claude'], prompts });
     const out = await executeGatesSetup(flags(), deps);
     expect(out.exitCode, out.stderr).toBe(0);
@@ -453,9 +465,9 @@ describe('levr gates setup', () => {
   });
 
   it('two judges on PATH prompt with no default: a multiselect with nothing pre-selected', async () => {
-    // Toggle codex, then Enter. Create: no; apply: yes.
+    // Toggle codex, then Enter; UX flow judge: none. Create: no; apply: yes.
     const prompts = scripted({
-      multiselect: [['codex']],
+      multiselect: [['codex'], []],
       confirm: [false, true],
     });
     const { deps, imports } = fixture({ onPath: ['codex', 'claude'], prompts });
@@ -481,10 +493,10 @@ describe('levr gates setup', () => {
   });
 
   it('several judges: an immediate Enter (nothing checked) writes no judge binding', async () => {
-    // Enter with nothing toggled. Then the lint slot: use, so a payload is
-    // sent. Create: no; apply: yes.
+    // Enter with nothing toggled; UX flow judge: none. Then the lint slot:
+    // use, so a payload is sent. Create: no; apply: yes.
     const prompts = scripted({
-      multiselect: [[], ['lint'], []],
+      multiselect: [[], [], ['lint'], []],
       confirm: [false, true],
     });
     const { deps, imports } = fixture({
@@ -508,9 +520,30 @@ describe('levr gates setup', () => {
     }
   });
 
+  // [issue:internal] D7.5 — the judge question and its result line.
+  it('setup says semantic code checks', async () => {
+    // Several judges, none toggled; UX flow judge: none; scope: workspace.
+    const prompts = scripted({ multiselect: [[], []], confirm: [false] });
+    const { deps } = fixture({ onPath: ['codex', 'claude'], prompts });
+    const out = await executeGatesSetup(flags(), deps);
+    expect(out.exitCode, out.stderr).toBe(0);
+    const question = prompts.multiselect.mock.calls[0]![0].message;
+    expect(question).toContain('the semantic code checks should run');
+    expect(out.stdout).toContain(
+      'Judge: none chosen (the semantic code checks stay unconfigured)',
+    );
+    // The embedded setup prompt is @levr/shared's text, with its own spec.
+    const own = out.stdout.replace(
+      buildJudgeSetupPrompt({ detected: ['codex', 'claude'] }),
+      '',
+    );
+    expect(`${question}\n${own}`).not.toMatch(/judge gate/i);
+  });
+
   it('several judges: toggling one judge writes it', async () => {
     const prompts = scripted({
-      multiselect: [['claude']],
+      // The code judge, then the UX flow judge: none.
+      multiselect: [['claude'], []],
       confirm: [false, true],
     });
     const { deps, imports } = fixture({
@@ -526,15 +559,17 @@ describe('levr gates setup', () => {
   });
 
   it('several judges: toggling two is refused and asked again', async () => {
-    // Two checked: refused with a message, asked again; then one.
+    // Two checked: refused with a message, asked again; then one. Then the
+    // UX flow judge: none.
     const prompts = scripted({
-      multiselect: [['codex', 'claude'], ['claude']],
+      multiselect: [['codex', 'claude'], ['claude'], []],
       confirm: [false, true],
     });
     const { deps, imports } = fixture({ onPath: ['codex', 'claude'], prompts });
     const out = await executeGatesSetup(flags(), deps);
     expect(out.exitCode, out.stderr).toBe(0);
-    expect(prompts.multiselect).toHaveBeenCalledTimes(2);
+    // The code judge twice, then the UX flow judge once.
+    expect(prompts.multiselect).toHaveBeenCalledTimes(3);
     expect(out.stdout).toContain('Choose one judge');
     for (const b of judgeEntries(imports.find((c) => !c.dryRun)!.payload)) {
       expect(b.config).toEqual({ judge: 'claude' });
@@ -551,8 +586,8 @@ describe('levr gates setup', () => {
   });
 
   it('a cancel at the write question exits 130, the D9 wizard convention', async () => {
-    // Create: no; then cancel "Write these gate settings?".
-    const prompts = scripted({ confirm: [false, null] });
+    // Create: no; UX flow judge: none; then cancel "Write these gate settings?".
+    const prompts = scripted({ multiselect: [[]], confirm: [false, null] });
     const { deps, imports } = fixture({ onPath: ['codex'], prompts });
     const out = await executeGatesSetup(flags(), deps);
     expect(out.exitCode).toBe(130);
@@ -583,7 +618,11 @@ describe('levr gates setup', () => {
     const confirms = [false, true]; // create: no; write: yes
     const prompts: SetupPrompts = {
       select: () => Promise.reject(new Error('no select expected')),
-      multiselect: () => Promise.reject(new Error('no multiselect expected')),
+      // Only the UX flow judge question (internal), answered "none".
+      multiselect: <T extends string>(o: { message: string }) =>
+        o.message.startsWith('UX flow checks')
+          ? Promise.resolve([] as T[])
+          : Promise.reject(new Error('no other multiselect expected')),
       text: () => Promise.reject(new Error('no text expected')),
       confirm: (o) => {
         if (o.message.startsWith('Write these gate settings')) {
@@ -635,7 +674,7 @@ describe('levr gates setup', () => {
   });
 
   it('a 403 from import prints the Owner/Admin message, not a stack trace', async () => {
-    const prompts = scripted({ confirm: [false] });
+    const prompts = scripted({ multiselect: [[]], confirm: [false] });
     const { deps } = fixture({
       onPath: ['codex'],
       prompts,
@@ -659,7 +698,7 @@ describe('levr gates setup', () => {
   });
 
   it('any other API failure prints the error and exits 1', async () => {
-    const prompts = scripted({ confirm: [false] });
+    const prompts = scripted({ multiselect: [[]], confirm: [false] });
     const { deps } = fixture({
       onPath: ['codex'],
       prompts,
@@ -671,7 +710,7 @@ describe('levr gates setup', () => {
   });
 
   it('--dry-run previews and writes nothing', async () => {
-    const prompts = scripted({ confirm: [false] });
+    const prompts = scripted({ multiselect: [[]], confirm: [false] });
     const { deps, imports } = fixture({ onPath: ['codex'], prompts });
     const out = await executeGatesSetup(flags({ 'dry-run': true }), deps);
     expect(out.exitCode, out.stderr).toBe(0);
@@ -683,7 +722,7 @@ describe('levr gates setup', () => {
   // [issue:internal] setup writes through the same import, so it says
   // which deployed gates its write would make able to run.
   it('the preview says which gates would be able to run (can now run, on a dry run)', async () => {
-    const prompts = scripted({ confirm: [false] });
+    const prompts = scripted({ multiselect: [[]], confirm: [false] });
     const { deps } = fixture({
       onPath: ['codex'],
       prompts,
@@ -727,7 +766,7 @@ describe('levr gates setup', () => {
   // [issue:internal] review internal: after the write, setup says which
   // gates CAN now run, and how to run them.
   it('the applied write says which gates can now run, with the command to run them', async () => {
-    const prompts = scripted({ confirm: [false, true] });
+    const prompts = scripted({ multiselect: [[]], confirm: [false, true] });
     const nowConfigured = {
       total_gates: 1,
       issues: [
@@ -774,7 +813,7 @@ describe('levr gates setup', () => {
   });
 
   it("the preview names each row's technique and what it sets", async () => {
-    const prompts = scripted({ confirm: [false] });
+    const prompts = scripted({ multiselect: [[]], confirm: [false] });
     const { deps } = fixture({ onPath: ['codex'], prompts });
     const out = await executeGatesSetup(flags({ 'dry-run': true }), deps);
     expect(out.exitCode, out.stderr).toBe(0);
@@ -789,8 +828,12 @@ describe('levr gates setup', () => {
       enabled: true,
       config: { judge: 'agy' },
     }));
-    // Repo scope: no. Replace agy with codex: yes. Apply: yes.
-    const prompts = scripted({ confirm: [false, true, true] });
+    // Repo scope: no. Replace agy with codex: yes. UX flow judge: none.
+    // Apply: yes.
+    const prompts = scripted({
+      multiselect: [[]],
+      confirm: [false, true, true],
+    });
     const { deps, imports } = fixture({ onPath: ['codex'], stored, prompts });
     const out = await executeGatesSetup(flags(), deps);
     expect(out.exitCode, out.stderr).toBe(0);
@@ -813,7 +856,10 @@ describe('levr gates setup', () => {
       enabled: false,
       config: {},
     }));
-    const prompts = scripted({ confirm: [false, false, true] });
+    const prompts = scripted({
+      multiselect: [[]],
+      confirm: [false, false, true],
+    });
     const { deps, imports } = fixture({ onPath: ['codex'], stored, prompts });
     const out = await executeGatesSetup(flags(), deps);
     expect(out.exitCode, out.stderr).toBe(0);
@@ -850,7 +896,7 @@ describe('levr gates setup', () => {
   });
 
   it('repo-scoped writes use the repo_key the server returns', async () => {
-    const prompts = scripted({ confirm: [true] });
+    const prompts = scripted({ multiselect: [[]], confirm: [true] });
     const { deps, imports } = fixture({
       remote: 'git@github.com:Acme/API.git',
       onPath: ['codex'],
@@ -895,8 +941,8 @@ describe('levr gates setup', () => {
       name: 'acme/api',
       repo_key: 'github-work/acme/api',
     };
-    // Repo scope: yes (opt in). Apply: yes.
-    const prompts = scripted({ confirm: [true, true] });
+    // Repo scope: yes (opt in). UX flow judge: none. Apply: yes.
+    const prompts = scripted({ multiselect: [[]], confirm: [true, true] });
     const { deps } = fixture({
       remote: 'https://github-work/acme/api.git',
       onPath: ['codex'],
@@ -915,6 +961,7 @@ describe('levr gates setup', () => {
     // Repo scope: yes. Apply: yes.
     const prompts = scripted({
       select: ['gitlab'],
+      multiselect: [[]],
       confirm: [true, true, true],
     });
     const { deps, imports } = fixture({
@@ -951,7 +998,7 @@ describe('levr gates setup', () => {
   });
 
   it('a 403 creating the repository entry prints the Owner/Admin message and continues at workspace tier', async () => {
-    const prompts = scripted({ confirm: [true, true] });
+    const prompts = scripted({ multiselect: [[]], confirm: [true, true] });
     const { deps, imports } = fixture({
       remote: 'git@github.com:acme/api.git',
       onPath: ['codex'],
@@ -982,9 +1029,14 @@ describe('levr gates setup', () => {
     );
     expect(out.exitCode, out.stderr).toBe(0);
     const applied = imports.find((c) => !c.dryRun)!;
+    // DEC-9909: claude reads images, so --judge also sets the UX flow judge.
     expect(applied.payload.bindings.map((b) => b.gate_key)).toEqual([
       ...JUDGE_GATE_KEYS,
+      'ux_flow',
     ]);
+    expect(
+      applied.payload.bindings.find((b) => b.gate_key === 'ux_flow')?.config,
+    ).toEqual({ judge: 'claude' });
     expect(out.stdout).toContain('npm run typecheck');
   });
 
@@ -995,6 +1047,240 @@ describe('levr gates setup', () => {
     expect(deps.importConfig).not.toHaveBeenCalled();
   });
 
+  // [issue:internal] D3.6 — the UX flow judge is its own question, and only
+  // a judge that can read the recording's images or video is ever offered.
+  it('never binds a UX flow judge that cannot read images', async () => {
+    // agy and grok read neither images nor video. The code judge question
+    // is asked (two judges); the UX flow one is NOT: scripted() fails on an
+    // unexpected prompt. Create: no; apply: yes.
+    const prompts = scripted({
+      multiselect: [['agy']],
+      confirm: [false, true],
+    });
+    const { deps, imports } = fixture({ onPath: ['agy', 'grok'], prompts });
+    const out = await executeGatesSetup(flags(), deps);
+    expect(out.exitCode, out.stderr).toBe(0);
+    expect(prompts.multiselect).toHaveBeenCalledOnce();
+    expect(out.stdout).toContain(
+      'No judge you have set up can read images or video, so UX flow checks will be reported as not configured',
+    );
+    expect(imports.length).toBeGreaterThan(0);
+    for (const call of imports) {
+      expect(call.payload.bindings.map((b) => b.gate_key)).not.toContain(
+        'ux_flow',
+      );
+    }
+    // The code-reading judge is still written.
+    const judges = judgeEntries(imports.find((c) => !c.dryRun)!.payload);
+    for (const b of judges) expect(b.config).toEqual({ judge: 'agy' });
+  });
+
+  it('offers only judges that read images or video for the UX flow judge, and binds the chosen one', async () => {
+    // Code judge: agy. UX flow judge: codex, the only one that reads images.
+    const prompts = scripted({
+      multiselect: [['agy'], ['codex']],
+      confirm: [false, true],
+    });
+    const { deps, imports } = fixture({ onPath: ['codex', 'agy'], prompts });
+    const out = await executeGatesSetup(flags(), deps);
+    expect(out.exitCode, out.stderr).toBe(0);
+    const [, uxAsk] = prompts.multiselect.mock.calls.map(
+      ([o]) =>
+        o as unknown as {
+          message: string;
+          options: Array<{ value: string }>;
+          initialValues?: unknown;
+        },
+    );
+    expect(uxAsk!.message).toContain('UX flow');
+    expect(uxAsk!.options.map((o) => o.value)).toEqual(['codex']);
+    expect(uxAsk!.initialValues).toEqual([]);
+    const applied = imports.find((c) => !c.dryRun)!.payload.bindings;
+    expect(applied.find((b) => b.gate_key === 'ux_flow')?.config).toEqual({
+      judge: 'codex',
+    });
+    expect(out.stdout).toContain('UX flow judge: codex (chosen)');
+    expect(out.stdout).not.toContain('cannot read images');
+  });
+
+  it('the UX flow judge: Enter with none checked binds nothing', async () => {
+    const prompts = scripted({ multiselect: [[]], confirm: [false, true] });
+    const { deps, imports } = fixture({ onPath: ['claude'], prompts });
+    const out = await executeGatesSetup(flags(), deps);
+    expect(out.exitCode, out.stderr).toBe(0);
+    for (const call of imports) {
+      expect(call.payload.bindings.map((b) => b.gate_key)).not.toContain(
+        'ux_flow',
+      );
+    }
+  });
+
+  it('a stored UX flow judge setting is kept, and the question is not asked', async () => {
+    // No multiselect is scripted: a UX flow question would fail the test.
+    const prompts = scripted({ confirm: [false, true] });
+    const { deps, imports } = fixture({
+      onPath: ['claude'],
+      stored: [{ gate_key: 'ux_flow', enabled: false, config: {} }],
+      prompts,
+    });
+    const out = await executeGatesSetup(flags(), deps);
+    expect(out.exitCode, out.stderr).toBe(0);
+    expect(out.stdout).toContain(
+      'UX flow judge: kept the existing setting (disabled).',
+    );
+    for (const call of imports) {
+      expect(call.payload.bindings.map((b) => b.gate_key)).not.toContain(
+        'ux_flow',
+      );
+    }
+  });
+
+  // [issue:internal] D6.7 DEC-9909 — setup sets the UX flow judge: under
+  // --yes from --judge when that judge reads images or video, or from
+  // --ux-flow-judge, which refuses a judge that reads neither.
+  const uxFlowRows = (calls: ImportCall[]) =>
+    calls.flatMap((c) =>
+      c.payload.bindings.filter((b) => b.gate_key === 'ux_flow'),
+    );
+
+  it('with --yes the --judge choice also becomes the UX flow judge when it reads images or video', async () => {
+    for (const judge of ['claude', 'codex']) {
+      const { deps, imports } = fixture({ onPath: [judge] });
+      const out = await executeGatesSetup(flags({ yes: true, judge }), deps);
+      expect(out.exitCode, out.stderr).toBe(0);
+      const applied = imports.find((c) => !c.dryRun);
+      expect(applied, `${judge}: nothing written`).toBeDefined();
+      expect(
+        applied!.payload.bindings.find((b) => b.gate_key === 'ux_flow')?.config,
+        `${judge}: the UX flow judge row`,
+      ).toEqual({ judge });
+      // The code-reading judge slots are still that judge.
+      for (const b of judgeEntries(applied!.payload)) {
+        expect(b.config).toEqual({ judge });
+      }
+      expect(out.stdout).toContain(
+        `UX flow judge: ${judge} (from --judge; pass --ux-flow-judge to choose another)`,
+      );
+    }
+  });
+
+  it('with --yes a --judge that reads neither leaves the UX flow judge unset and says so', async () => {
+    for (const judge of ['agy', 'grok']) {
+      // claude, which can read the recording, is on PATH too: it is never
+      // picked for the person.
+      const { deps, imports } = fixture({ onPath: [judge, 'claude'] });
+      const out = await executeGatesSetup(flags({ yes: true, judge }), deps);
+      expect(out.exitCode, out.stderr).toBe(0);
+      expect(imports.length, `${judge}: nothing sent`).toBeGreaterThan(0);
+      expect(uxFlowRows(imports), judge).toEqual([]);
+      expect(out.stdout).toContain(
+        `UX flow judge: not written: ${judge} cannot read images or video. Pass --ux-flow-judge with one that can (codex, claude, gemini).`,
+      );
+    }
+  });
+
+  it('the --ux-flow-judge flag sets a different UX flow judge than --judge', async () => {
+    const { deps, imports } = fixture({ onPath: ['codex', 'gemini'] });
+    const out = await executeGatesSetup(
+      flags({ yes: true, judge: 'codex', 'ux-flow-judge': 'gemini' }),
+      deps,
+    );
+    expect(out.exitCode, out.stderr).toBe(0);
+    const applied = imports.find((c) => !c.dryRun)!.payload;
+    const judges = judgeEntries(applied);
+    expect(judges.map((b) => b.gate_key)).toEqual([...JUDGE_GATE_KEYS]);
+    for (const b of judges) expect(b.config).toEqual({ judge: 'codex' });
+    expect(applied.bindings.filter((b) => b.gate_key === 'ux_flow')).toEqual([
+      expect.objectContaining({ config: { judge: 'gemini' } }) as PayloadEntry,
+    ]);
+  });
+
+  it('the --ux-flow-judge flag refuses a judge that reads neither and lists the ones that can', async () => {
+    const { deps } = fixture({ onPath: ['codex', 'agy'] });
+    const out = await executeGatesSetup(
+      flags({ yes: true, judge: 'codex', 'ux-flow-judge': 'agy' }),
+      deps,
+    );
+    expect(out.exitCode).toBe(2);
+    expect(deps.importConfig).not.toHaveBeenCalled();
+    expect(out.stderr).toContain(
+      '--ux-flow-judge agy cannot read images or video. Judges that can: codex, claude, gemini.',
+    );
+  });
+
+  it('warns when a UX flow judge named by a flag cannot run here', async () => {
+    for (const named of [
+      { judge: 'codex' },
+      { judge: 'claude', 'ux-flow-judge': 'codex' },
+    ]) {
+      for (const runs of [false, true]) {
+        const label = JSON.stringify([named, runs]);
+        const { deps, imports } = fixture({
+          onPath: ['codex', 'claude'],
+          runsJudge: (bin) => runs || bin !== 'codex',
+        });
+        const out = await executeGatesSetup(
+          flags({ yes: true, ...named }),
+          deps,
+        );
+        expect(out.exitCode, out.stderr).toBe(0);
+        // Written either way: another machine of the workspace may run it.
+        const applied = imports.find((c) => !c.dryRun)!.payload;
+        expect(
+          applied.bindings.find((b) => b.gate_key === 'ux_flow')?.config,
+          label,
+        ).toEqual({ judge: 'codex' });
+        expect(
+          out.stdout.includes(
+            'Warning: levr gates judge cannot run codex on this machine',
+          ),
+          label,
+        ).toBe(!runs);
+      }
+    }
+  });
+
+  it('without --yes the --ux-flow-judge flag answers the UX flow question', async () => {
+    // The code judge question is asked (two judges on PATH) and answered
+    // codex. A second multiselect answer is scripted so that, if the UX flow
+    // question were still asked, it would be answered codex and seen below.
+    // Create: no; apply: yes.
+    const prompts = scripted({
+      multiselect: [['codex'], ['codex']],
+      confirm: [false, true],
+    });
+    const { deps, imports } = fixture({
+      onPath: ['codex', 'claude'],
+      prompts,
+    });
+    const out = await executeGatesSetup(
+      flags({ 'ux-flow-judge': 'claude' }),
+      deps,
+    );
+    expect(out.exitCode, out.stderr).toBe(0);
+    const asked = prompts.multiselect.mock.calls.map(
+      ([o]) => (o as unknown as { message: string }).message,
+    );
+    expect(asked.filter((m) => m.includes('UX flow'))).toEqual([]);
+    expect(prompts.multiselect).toHaveBeenCalledOnce();
+    const applied = imports.find((c) => !c.dryRun)!.payload;
+    expect(
+      applied.bindings.find((b) => b.gate_key === 'ux_flow')?.config,
+    ).toEqual({ judge: 'claude' });
+  });
+
+  it('the setup command declares the --ux-flow-judge flag', () => {
+    const defs = gatesSetupCommand.parameters.flags as unknown as Record<
+      string,
+      { kind: string; optional?: boolean }
+    >;
+    expect(defs['ux-flow-judge']).toBeDefined();
+    expect(defs['ux-flow-judge']).toMatchObject({
+      kind: 'parsed',
+      optional: true,
+    });
+  });
+
   it('nothing to write exits 0 and sends nothing', async () => {
     const prompts = scripted({ confirm: [false] });
     const { deps } = fixture({ onPath: [], prompts });
@@ -1002,6 +1288,93 @@ describe('levr gates setup', () => {
     expect(out.exitCode).toBe(0);
     expect(out.stdout).toContain('Nothing to write');
     expect(deps.importConfig).not.toHaveBeenCalled();
+  });
+});
+
+// [issue:internal] npm installs a judge on Windows as a script for other
+// shells and a .cmd, and `levr gates judge` runs neither.
+describe('a judge npm installed on Windows', () => {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  let bin = '';
+
+  const installOnWindows = () => {
+    bin = mkdtempSync(join(tmpdir(), 'levr-setup-test-'));
+    for (const file of ['codex', 'codex.CMD']) install(file);
+    // Not the host's PATH, where a native judge may be installed: only git's
+    // folder is kept, which the live status runs.
+    const git = (process.env['PATH'] ?? '')
+      .split(delimiter)
+      .find((dir) =>
+        ['git', 'git.exe'].some((name) => existsSync(join(dir, name))),
+      );
+    vi.stubEnv('PATH', [bin, ...(git ? [git] : [])].join(delimiter));
+    vi.stubEnv('PATHEXT', '.EXE;.CMD');
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+  };
+  const install = (file: string) =>
+    writeFileSync(join(bin, file), '', { mode: 0o755 });
+
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', platform);
+    vi.unstubAllEnvs();
+    vi.doUnmock('@levr-one/sdk');
+    vi.doUnmock('../../auth/resolve-token.js');
+    vi.doUnmock('../../workspace/resolve-workspace.js');
+    vi.resetModules();
+    rmSync(bin, { recursive: true, force: true });
+  });
+
+  it('is not offered as the UX flow judge until a native one is there', async () => {
+    installOnWindows();
+    const run = async (multiselect: string[][]) => {
+      const prompts = scripted({ multiselect, confirm: [false, true] });
+      const { deps, imports } = fixture({
+        onPath: ['codex'],
+        runsJudge: canRunJudge,
+        prompts,
+      });
+      const out = await executeGatesSetup(flags(), deps);
+      expect(out.exitCode, out.stderr).toBe(0);
+      const applied = imports.find((c) => !c.dryRun)!.payload.bindings;
+      return {
+        stdout: out.stdout,
+        uxFlow: applied.find((b) => b.gate_key === 'ux_flow')?.config,
+      };
+    };
+    // No multiselect is scripted: a UX flow question would fail the test.
+    const shims = await run([]);
+    expect(shims.uxFlow).toBeUndefined();
+    expect(shims.stdout).toContain('levr gates judge cannot run codex');
+    install('codex.EXE');
+    expect((await run([['codex']])).uxFlow).toEqual({ judge: 'codex' });
+  });
+
+  it('is not reported by the live status as a setting still to make', async () => {
+    installOnWindows();
+    vi.resetModules();
+    const reply = (data: unknown) => () =>
+      Promise.resolve({ ok: true, data, response: { status: 200 } });
+    vi.doMock('@levr-one/sdk', async (original) => ({
+      ...(await original<Record<string, unknown>>()),
+      gateBindingTransferExportConfigV1: reply({ bindings: [] }),
+      repositoryRefCatalogResolveByRemoteV1: reply({ repository: null }),
+    }));
+    vi.doMock('../../auth/resolve-token.js', () => ({
+      resolveToken: () =>
+        Promise.resolve({ token: 't', type: 'pat', source: 'env' }),
+    }));
+    vi.doMock('../../workspace/resolve-workspace.js', () => ({
+      resolveWorkspaceFor: () => Promise.resolve(null),
+    }));
+    const { liveGatesSetupStatus } = await import('./setupHandler.js');
+    const ctx = { process } as unknown as LocalContext;
+    const shims = await liveGatesSetupStatus(ctx);
+    expect(shims?.missing).toContain('judge');
+    expect(shims?.missing).not.toContain('UX flow judge');
+    install('codex.EXE');
+    expect((await liveGatesSetupStatus(ctx))?.missing).toContain(
+      'UX flow judge',
+    );
   });
 });
 
@@ -1056,6 +1429,82 @@ describe('gatesSetupStatus (internal: the wizard does not ask again)', () => {
     });
     expect(await gatesSetupStatus(deps)).toEqual({
       missing: ['judge', 'Lint', 'AST pattern'],
+      anyConfigured: true,
+    });
+  });
+
+  // [issue:internal] D3.6 — the UX flow judge is its own setting.
+  it('setup status reports an unbound UX flow judge', async () => {
+    const codeJudge = {
+      gate_key: 'spec_conformance',
+      enabled: true,
+      config: { judge: 'claude' },
+    };
+    // Only the UX flow judge is unbound, and a judge on PATH could fill it:
+    // setup still has something to offer.
+    const unbound = fixture({ onPath: ['claude'], stored: [codeJudge] });
+    expect(await gatesSetupStatus(unbound.deps)).toEqual({
+      missing: ['UX flow judge'],
+      anyConfigured: true,
+    });
+    // Bound: nothing missing.
+    const bound = fixture({
+      onPath: ['claude'],
+      stored: [
+        codeJudge,
+        { gate_key: 'ux_flow', enabled: true, config: { judge: 'claude' } },
+      ],
+    });
+    expect(await gatesSetupStatus(bound.deps)).toEqual({
+      missing: [],
+      anyConfigured: true,
+    });
+    // Switched off on purpose: setup keeps that row and asks nothing, so the
+    // wizard must not offer it again on every run.
+    for (const repo_key of [undefined, 'acme/api']) {
+      const off = fixture({
+        onPath: ['claude'],
+        resolve: {
+          status: 200,
+          body: {
+            repository: {
+              repository_ref_id: 'ref-1',
+              github_repository_id: null,
+              repo_key: 'acme/api',
+            },
+          },
+        },
+        stored: [
+          codeJudge,
+          { gate_key: 'ux_flow', repo_key, enabled: false, config: {} },
+        ],
+      });
+      expect(await gatesSetupStatus(off.deps)).toEqual({
+        missing: [],
+        anyConfigured: true,
+      });
+    }
+    // A row that is not for this repository says nothing about it.
+    const elsewhere = fixture({
+      onPath: ['claude'],
+      stored: [
+        codeJudge,
+        {
+          gate_key: 'ux_flow',
+          repo_key: 'other/repo',
+          enabled: false,
+          config: {},
+        },
+      ],
+    });
+    expect((await gatesSetupStatus(elsewhere.deps))?.missing).toEqual([
+      'UX flow judge',
+    ]);
+    // No judge here can read the recording: setup could not fill it, so it
+    // is not reported (the wizard does not ask again on every run).
+    const none = fixture({ onPath: ['agy', 'grok'], stored: [codeJudge] });
+    expect(await gatesSetupStatus(none.deps)).toEqual({
+      missing: [],
       anyConfigured: true,
     });
   });

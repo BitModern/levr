@@ -2860,3 +2860,144 @@ describe('internal — foregroundExitOf', () => {
     ).toBe(1);
   });
 });
+
+// [issue:internal] D6.5 — a ux_flow task is walked by the agent and judged
+// by `levr gates judge`: `gates run` lists it with its walk instruction and
+// that command, and never runs or reports it.
+describe('internal D6.5 — a ux_flow task in levr gates run', () => {
+  const JUDGE_COMMAND =
+    "npx '@levr-one/cli@^0.16.0' gates judge internal --link link-ux --recording <recording-id>";
+  const uxTask = {
+    gate_type: 'ux_flow',
+    instruction: [
+      'Walk this flow in Levr Browser with recording on: Open Settings and rename the workspace',
+      'What the user should see: The new name in the page header',
+      `6. Put the recording's id in this command and run it: ${JUDGE_COMMAND}`,
+    ].join('\n'),
+    expected: 'The new name in the page header',
+    link_id: 'link-ux',
+    test_name: 'Rename the workspace',
+    step_ids: [],
+    ux_flow: {
+      task: 'Open Settings and rename the workspace',
+      should_see: 'The new name in the page header',
+      command: JUDGE_COMMAND,
+    },
+  };
+  const verifyWith = (task: Record<string, unknown>) => ({
+    data: {
+      deliverable: 'internal',
+      status: 'pending_local',
+      gates: [{ link_id: 'link-1', gate_type: 'file_exists', status: 'pass' }],
+      local_commands: [
+        {
+          gate_type: 'file_exists',
+          command: 'yarn playwright test',
+          expected: 'exit 0',
+          link_id: 'link-1',
+          test_name: 'E2E suite passes',
+        },
+      ],
+      manual_tasks: [task],
+    },
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sdk.issueGateVerificationVerifyGatesV1.mockResolvedValue(
+      verifyWith(uxTask),
+    );
+    sdk.issueGateVerificationReportGateResultsV1.mockResolvedValue({
+      data: {
+        deliverable: 'internal',
+        status: 'all_pass',
+        gates_passing: 1,
+        gates_total: 1,
+        gates: [],
+        receipts: [],
+      },
+    });
+    gatesRunDeps.run = vi.fn(() => ({
+      exitCode: 0,
+      stdout: 'ok\n',
+      stderr: '',
+    }));
+    gatesRunDeps.resolveShell = () => ({ file: '/bin/bash' });
+  });
+
+  it('lists a ux_flow task with its levr gates judge command and never runs it', async () => {
+    const { ctx, written } = context();
+    await gatesRunHandler.call(ctx, flags, ISSUE_ID);
+
+    const lines = written.join('').split('\n');
+    // The command on a line of its own, ready to run after the walk.
+    expect(lines).toContain(`    judge command: ${JUDGE_COMMAND}`);
+    // The walk instruction is listed, under the UX flow heading, never as
+    // a guided gate to report with step_results.
+    expect(lines).toContain(
+      '    Walk this flow in Levr Browser with recording on: Open Settings and rename the workspace',
+    );
+    expect(lines.some((l) => l.includes('UX flow check(s)'))).toBe(true);
+    expect(lines.some((l) => l.includes('guided gate(s)'))).toBe(false);
+    // Only the local command ran, and only it was reported.
+    expect(gatesRunDeps.run).toHaveBeenCalledTimes(1);
+    expect(gatesRunDeps.run).toHaveBeenCalledWith(
+      'yarn playwright test',
+      expect.any(Number),
+    );
+    const reported = (
+      sdk.issueGateVerificationReportGateResultsV1.mock
+        .calls[0]![0] as ReportCall
+    ).body.results;
+    expect(reported.map((r) => r['link_id'])).toEqual(['link-1']);
+    expect(ctx.process.exitCode).toBe(0);
+  });
+
+  it('lists a ux_flow task without running it or failing the dry run', async () => {
+    const dry = { ...flags, 'dry-run': true };
+    const { ctx, written } = context();
+    await gatesRunHandler.call(ctx, dry, ISSUE_ID);
+
+    expect(gatesRunDeps.run).not.toHaveBeenCalled();
+    expect(sdk.issueGateVerificationReportGateResultsV1).not.toHaveBeenCalled();
+    const listing = JSON.parse(written[0]!) as {
+      commands: Array<{ link_id: string }>;
+    };
+    // Not a command to run: no recording exists yet.
+    expect(listing.commands.map((c) => c.link_id)).toEqual(['link-1']);
+    expect(written.join('').split('\n')).toContain(
+      `    judge command: ${JUDGE_COMMAND}`,
+    );
+    // Every listed gate passes, so the ux_flow task does not fail it.
+    expect(ctx.process.exitCode).toBe(0);
+
+    // The same dry run with the task as a plain guided gate exits the same:
+    // a ux_flow task counts no more than a guided one.
+    sdk.issueGateVerificationVerifyGatesV1.mockResolvedValue(
+      verifyWith({
+        gate_type: 'guided',
+        instruction: 'Walk through the app at 375px',
+        link_id: 'link-ux',
+        test_name: 'Manual walkthrough',
+      }),
+    );
+    const guided = context();
+    await gatesRunHandler.call(guided.ctx, dry, ISSUE_ID);
+    expect(guided.ctx.process.exitCode).toBe(ctx.process.exitCode);
+  });
+
+  it('says a ux_flow task handed out with no command cannot be judged from this verify', async () => {
+    const { command: _omit, ...readOnly } = uxTask.ux_flow;
+    sdk.issueGateVerificationVerifyGatesV1.mockResolvedValue(
+      verifyWith({ ...uxTask, ux_flow: readOnly, reportable: false }),
+    );
+    const { ctx, written } = context();
+    await gatesRunHandler.call(ctx, flags, ISSUE_ID);
+    const lines = written.join('').split('\n');
+    expect(lines.some((l) => l.startsWith('    judge command:'))).toBe(false);
+    expect(lines).toContain(
+      '    no judge command: this verify handed out no check to judge',
+    );
+    expect(gatesRunDeps.run).toHaveBeenCalledTimes(1);
+  });
+});

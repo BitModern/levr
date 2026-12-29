@@ -14,6 +14,9 @@ import type {
   IssueGateVerificationReportGateResultsV1Data,
   IssueGateVerificationReportGateResultsV1Responses,
   IssueGateVerificationReportGateResultsV1Errors,
+  IssueGateVerificationUxFlowInputV1Data,
+  IssueGateVerificationUxFlowInputV1Responses,
+  IssueGateVerificationUxFlowInputV1Errors,
   IssueGateVerificationClaimGateAttemptV1Data,
   IssueGateVerificationClaimGateAttemptV1Responses,
   IssueGateVerificationClaimGateAttemptV1Errors,
@@ -44,6 +47,11 @@ export declare const issueGateVerificationVerifyGatesV1: <ThrowOnError extends b
 export declare const issueGateVerificationReportGateResultsV1: <ThrowOnError extends boolean = false>(
   options: Options<IssueGateVerificationReportGateResultsV1Data, ThrowOnError>,
 ) => import('../../runtime/types.js').RequestResult<IssueGateVerificationReportGateResultsV1Responses, IssueGateVerificationReportGateResultsV1Errors, ThrowOnError>;
+
+/** GET /v1/issue/{id}/ux-flow-input */
+export declare const issueGateVerificationUxFlowInputV1: <ThrowOnError extends boolean = false>(
+  options?: Options<IssueGateVerificationUxFlowInputV1Data, ThrowOnError>,
+) => import('../../runtime/types.js').RequestResult<IssueGateVerificationUxFlowInputV1Responses, IssueGateVerificationUxFlowInputV1Errors, ThrowOnError>;
 
 /** POST /v1/issue/{id}/gate-claims */
 export declare const issueGateVerificationClaimGateAttemptV1: <ThrowOnError extends boolean = false>(

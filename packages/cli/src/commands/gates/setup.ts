@@ -31,7 +31,14 @@ An existing judge binding that differs is replaced only after you confirm it.
 Owner or Admin only: a Member is told so.
 
 --yes asks nothing and accepts only what was passed: the judge from --judge,
-no detected command, no new repository entry.
+no detected command, no new repository entry. --judge also sets the UX flow
+judge when that judge reads images or video (otherwise the UX flow judge is
+not written, and setup says so); --ux-flow-judge sets a different one. A UX
+flow judge setting already stored is kept.
+
+--ux-flow-judge answers the UX flow judge question, which is then not asked.
+It must name a judge that reads images or video; any other exits 2 and
+writes nothing.
 
 Exit code 0 on success; 1 when the server refuses, a row differs, or the
 read-back does not match; 2 outside a git repository or for a usage error;
@@ -40,7 +47,8 @@ read-back does not match; 2 outside a git repository or for a usage error;
 Examples:
   levr gates setup
   levr gates setup --dry-run
-  levr gates setup --yes --judge claude`,
+  levr gates setup --yes --judge claude
+  levr gates setup --yes --judge agy --ux-flow-judge gemini`,
   },
   parameters: {
     flags: {
@@ -58,6 +66,14 @@ Examples:
         kind: 'parsed',
         parse: String,
         brief: 'The judge preset to bind (codex, claude, gemini, agy, grok)',
+        placeholder: 'id',
+        optional: true,
+      },
+      'ux-flow-judge': {
+        kind: 'parsed',
+        parse: String,
+        brief:
+          'The UX flow judge preset to bind: one that reads images or video (codex, claude, gemini)',
         placeholder: 'id',
         optional: true,
       },

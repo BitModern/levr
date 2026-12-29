@@ -1329,18 +1329,58 @@ export function foregroundExitOf(
   return { exitCode, line };
 }
 
+/**
+ * [issue:internal] D6.5 — a `ux_flow` manual task: verify adds the gate's
+ * two fields and, when it handed out a check, the `levr gates judge`
+ * command to run after the walk.
+ */
+type UxFlowManualTask = GateManualTask & {
+  ux_flow?: { task?: string; should_see?: string; command?: string };
+};
+
+function isUxFlowTask(task: GateManualTask): boolean {
+  return (
+    task.gate_type === 'ux_flow' ||
+    (task as UxFlowManualTask).ux_flow !== undefined
+  );
+}
+
 function printManualTasks(
   out: (s: string) => void,
   tasks: readonly GateManualTask[],
 ): void {
-  if (tasks.length === 0) return;
-  out('');
-  out(
-    `${tasks.length} guided gate(s) — perform each and report what you ` +
-      `OBSERVED with report_gate_results step_results[] (not run by this command):`,
-  );
-  for (const t of tasks) {
-    out(`  - [${t.link_id}] ${t.test_name ?? t.gate_type}: ${t.instruction}`);
-    if (t.expected) out(`    expected: ${t.expected}`);
+  const guided = tasks.filter((t) => !isUxFlowTask(t));
+  const uxFlow = tasks.filter(isUxFlowTask) as UxFlowManualTask[];
+  if (guided.length > 0) {
+    out('');
+    out(
+      `${guided.length} guided gate(s) — perform each and report what you ` +
+        `OBSERVED with report_gate_results step_results[] (not run by this command):`,
+    );
+    for (const t of guided) {
+      out(`  - [${t.link_id}] ${t.test_name ?? t.gate_type}: ${t.instruction}`);
+      if (t.expected) out(`    expected: ${t.expected}`);
+    }
+  }
+  // D6.5 — never run here (no recording exists yet) and never reported
+  // with step_results: the judge command reports it with the recording.
+  // The exit code counts it exactly as it counts a guided gate.
+  if (uxFlow.length > 0) {
+    out('');
+    out(
+      `${uxFlow.length} UX flow check(s) — walk each in Levr Browser with ` +
+        `recording on, then run its levr gates judge command with the ` +
+        `recording's id (not run by this command):`,
+    );
+    for (const t of uxFlow) {
+      out(`  - [${t.link_id}] ${t.test_name ?? t.gate_type}:`);
+      for (const line of t.instruction.split('\n')) out(`    ${line}`);
+      const command = t.ux_flow?.command;
+      out(
+        command
+          ? `    judge command: ${command}`
+          : '    no judge command: this verify handed out no check to judge',
+      );
+    }
   }
 }

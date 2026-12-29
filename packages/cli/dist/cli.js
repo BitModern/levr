@@ -5,8 +5,8 @@ import { DEFAULT_TRANSFER_LIMITS, TABULAR_FORMATS, TABULAR_IMPORT_FORMATS, TRANS
 import { COVERAGE_DEFAULT_EXCLUDES } from "./coverage-defaults-CqNyOzFe.js";
 import "./gate-op-Dq1Xue2z.js";
 import { gatesInspectCommand } from "./inspect-B-QcJVcR.js";
-import { gatesWaitCommand } from "./wait-s6tPmMgC.js";
-import { version } from "./package-BcTt3IwK.js";
+import { gatesWaitCommand } from "./wait-9AF_Bcgk.js";
+import { version } from "./package-DeF6xBfl.js";
 import { buildApplication, buildCommand, buildRouteMap, numberParser, proposeCompletions, run, text_en } from "@stricli/core";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
@@ -185,7 +185,7 @@ Examples:
 		aliases: { y: "yes" }
 	},
 	loader: async () => {
-		const { mcpAddHandler } = await import("./addHandler-CrtceDig.js");
+		const { mcpAddHandler } = await import("./addHandler-Dk88McdP.js");
 		return mcpAddHandler;
 	}
 });
@@ -254,7 +254,7 @@ Examples:
 		aliases: { d: "device-code" }
 	},
 	loader: async () => {
-		const { loginHandler } = await import("./loginHandler-B6wSXDOK.js");
+		const { loginHandler } = await import("./loginHandler-Dvp1NbbS.js");
 		return loginHandler;
 	}
 });
@@ -298,7 +298,7 @@ Examples:
 		aliases: { d: "device-code" }
 	},
 	loader: async () => {
-		const { signupHandler } = await import("./loginHandler-B6wSXDOK.js");
+		const { signupHandler } = await import("./loginHandler-Dvp1NbbS.js");
 		return signupHandler;
 	}
 });
@@ -337,7 +337,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { statusHandler } = await import("./statusHandler-FeKM3RUQ.js");
+		const { statusHandler } = await import("./statusHandler-BuKR4o9d.js");
 		return statusHandler;
 	}
 });
@@ -466,7 +466,7 @@ levr attach --manifest or later uploads.`
 		}
 	},
 	loader: async () => {
-		const { pushHandler } = await import("./pushHandler-PEKycO7p.js");
+		const { pushHandler } = await import("./pushHandler-BMJlmzJP.js");
 		return pushHandler;
 	}
 });
@@ -691,7 +691,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { importHandler } = await import("./importHandler-XVu9iiC5.js");
+		const { importHandler } = await import("./importHandler-uHueBC0U.js");
 		return importHandler;
 	}
 });
@@ -856,7 +856,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { exportHandler } = await import("./exportHandler-BFjUf9i2.js");
+		const { exportHandler } = await import("./exportHandler--Q8iMVV2.js");
 		return exportHandler;
 	}
 });
@@ -893,7 +893,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { googleConnectHandler } = await import("./connectHandler-rTFPa9IA.js");
+		const { googleConnectHandler } = await import("./connectHandler-Ct55HSPg.js");
 		return googleConnectHandler;
 	}
 });
@@ -914,7 +914,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { listHandler } = await import("./listHandler-C7dNrsYe.js");
+		const { listHandler } = await import("./listHandler-B8QAm18I.js");
 		return listHandler;
 	}
 });
@@ -952,7 +952,7 @@ Examples:
 		flags: {}
 	},
 	loader: async () => {
-		const { selectHandler } = await import("./selectHandler-BmuW-kp5.js");
+		const { selectHandler } = await import("./selectHandler-B64hsj73.js");
 		return selectHandler;
 	}
 });
@@ -969,7 +969,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { currentHandler } = await import("./currentHandler-CQarMTTZ.js");
+		const { currentHandler } = await import("./currentHandler-tBfizzJg.js");
 		return currentHandler;
 	}
 });
@@ -1018,7 +1018,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesBindingsExportHandler } = await import("./bindingsHandler-Dm-zVi2D.js");
+		const { gatesBindingsExportHandler } = await import("./bindingsHandler-B7B7upNC.js");
 		return gatesBindingsExportHandler;
 	}
 });
@@ -1039,8 +1039,9 @@ writes nothing. One line per entry:
   differs  stored differently; reported and NOT overwritten
   update   the disabled placeholder a workspace starts with; filled in
   replace  with --replace: any differing binding the file names; with
-           --replace-judge: a judge gate type's differing binding
-           (spec_conformance, behavioral_intent, edge_case_coverage);
+           --replace-judge: a differing binding of a semantic code check
+           (spec_conformance, behavioral_intent, edge_case_coverage) or
+           of the UX flow check (ux_flow);
            replaced as the file says; what changed is printed (the
            enabled flag and the config keys, never a config value)
   delete   the entry says "delete": true; the stored binding is removed
@@ -1049,9 +1050,9 @@ A binding the file does not mention is never touched: deletes are explicit.
 Running the same import twice writes nothing the second time.
 
 --replace-judge confirms that a differing binding of one of the three
-judge gate types is replaced (the dry run shows "replace"). Without it such
-a row is "differs" and not written; every other differing row is "differs"
-whatever the flag says.
+semantic code checks, or of the UX flow check (ux_flow), is replaced (the dry
+run shows "replace"). Without it such a row is "differs" and not written;
+every other differing row is "differs" whatever the flag says.
 
 --replace confirms that EVERY differing binding the file names is replaced,
 whatever its gate type (it implies --replace-judge). A binding the file does
@@ -1107,7 +1108,7 @@ Examples:
 			"replace-judge": {
 				kind: "boolean",
 				optional: true,
-				brief: "Replace a differing judge binding (the three judge gate types only)"
+				brief: "Replace a differing judge binding (the three semantic code checks and the UX flow check only)"
 			},
 			replace: {
 				kind: "boolean",
@@ -1118,7 +1119,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { gatesBindingsImportHandler } = await import("./bindingsHandler-Dm-zVi2D.js");
+		const { gatesBindingsImportHandler } = await import("./bindingsHandler-B7B7upNC.js");
 		return gatesBindingsImportHandler;
 	}
 });
@@ -1240,7 +1241,7 @@ Examples:
 	},
 	parameters: parameters(),
 	loader: async () => {
-		const { gatesBindingsAddHandler } = await import("./bindingsHandler-Dm-zVi2D.js");
+		const { gatesBindingsAddHandler } = await import("./bindingsHandler-B7B7upNC.js");
 		return gatesBindingsAddHandler;
 	}
 });
@@ -1274,7 +1275,7 @@ Examples:
 	},
 	parameters: parameters(),
 	loader: async () => {
-		const { gatesBindingsSetHandler } = await import("./bindingsHandler-Dm-zVi2D.js");
+		const { gatesBindingsSetHandler } = await import("./bindingsHandler-B7B7upNC.js");
 		return gatesBindingsSetHandler;
 	}
 });
@@ -1292,8 +1293,8 @@ async function gatesCiRunHandler(flags, opJson) {
 		this.process.exitCode = 1;
 		return;
 	}
-	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-Pgm0FW6H.js");
-	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-C38_Jwfg.js");
+	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-D0DZoIQN.js");
+	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-Ct7h2HtO.js");
 	let op;
 	try {
 		op = parseCiOp(raw);
@@ -1313,7 +1314,7 @@ async function gatesCiRunHandler(flags, opJson) {
 			background: true
 		});
 		out(describeOutcome(outcome));
-		const { outcomeFails } = await import("./wait-DmelWMRA.js");
+		const { outcomeFails } = await import("./wait-CReKxrlJ.js");
 		this.process.exitCode = outcomeFails(outcome) ? 1 : 0;
 	} catch (error) {
 		if (!(error instanceof CiWorkflowError)) throw error;
@@ -1587,8 +1588,93 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { gatesFailsOnBaseHandler } = await import("./failsOnBaseHandler-e17YC_Ou.js");
+		const { gatesFailsOnBaseHandler } = await import("./failsOnBaseHandler-C8K00SbR.js");
 		return gatesFailsOnBaseHandler;
+	}
+});
+
+//#endregion
+//#region src/commands/gates/judge.ts
+/** [issue:ENG-16145] D6.1 — `levr gates judge`. */
+const gatesJudgeCommand = buildCommand({
+	docs: {
+		brief: "Judge a walked UX flow recording and report the verdict",
+		fullDescription: `Run after walking a ux_flow gate's task in Levr Browser with recording on:
+the command levr gates run lists for the task, with the recording's id.
+
+It fetches the judge input for the recording from the server, downloads the
+evidence (the recording, or its frames) only from the API address this CLI
+uses, whatever host the server's link names, runs the judge exactly as the
+server rendered it (argv, never a shell, in a fresh evidence folder), and
+reports one ux_flow result with the judge's raw answer and the evidence ids. The server derives the verdict and attaches the
+recording, its trace and its frames to the result.
+
+The judge sends what it reads (the recording or its frames, the list of
+actions and the text that was typed) to its model provider. The command is
+printed before the judge starts, on stderr with --json.
+
+It prints the verdict the server recorded, the family note, the judge's
+answer (every line as the judge wrote it, with access tokens masked) and
+where the evidence is attached. --json prints one JSON object instead: the report response plus
+judge_answer, the judge's whole answer.
+
+A judge that is not installed or does not answer within 15 minutes, a download
+that fails or is refused, a bad evidence bundle, or Ctrl-C exits 1 and reports
+nothing: the check stays open. When the judge gives no verdict the server
+records nothing; run the same command again to judge the same recording again.
+
+Exit code 0 only when the server recorded PASS.
+
+Examples:
+  levr gates judge ENG-50 --link <link-uuid> --recording <recording-id>
+  levr gates judge ENG-50 --link <link-uuid> --recording <recording-id> --dry-run`
+	},
+	parameters: {
+		positional: {
+			kind: "tuple",
+			parameters: [{
+				parse: String,
+				brief: "Issue identifier (ENG-50) or UUID",
+				placeholder: "issue",
+				optional: false
+			}]
+		},
+		flags: {
+			link: {
+				kind: "parsed",
+				parse: String,
+				brief: "The ux_flow gate's link id, as the task names it",
+				placeholder: "uuid"
+			},
+			recording: {
+				kind: "parsed",
+				parse: String,
+				brief: "The id of the recording made while walking the flow",
+				placeholder: "id"
+			},
+			"workspace-id": {
+				kind: "parsed",
+				parse: String,
+				brief: "Workspace ID: needed with a login token and several workspaces; a personal access token is bound to its own",
+				placeholder: "uuid",
+				optional: true
+			},
+			json: {
+				kind: "boolean",
+				default: false,
+				brief: "Print the report response and the judge's answer (judge_answer) as one JSON object"
+			},
+			"dry-run": {
+				kind: "boolean",
+				default: false,
+				brief: "Print the judge input plan (downloads, invocation with the size of the prompt but not its text, report shape); download, run and report nothing"
+			}
+		},
+		aliases: { w: "workspace-id" }
+	},
+	loader: async () => {
+		const { gatesJudgeHandler } = await import("./judgeHandler-CZZkPFz5.js");
+		return gatesJudgeHandler;
 	}
 });
 
@@ -1677,7 +1763,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { gatesMutationScoreHandler } = await import("./mutationScoreHandler-BWbdxLFh.js");
+		const { gatesMutationScoreHandler } = await import("./mutationScoreHandler-C_90B_pk.js");
 		return gatesMutationScoreHandler;
 	}
 });
@@ -1745,7 +1831,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { gatesRefsHandler } = await import("./refsHandler-CDOnEvck.js");
+		const { gatesRefsHandler } = await import("./refsHandler-DjtLNDCP.js");
 		return gatesRefsHandler;
 	}
 });
@@ -1858,7 +1944,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesRunHandler } = await import("./runHandler-Pgm0FW6H.js");
+		const { gatesRunHandler } = await import("./runHandler-D0DZoIQN.js");
 		return gatesRunHandler;
 	}
 });
@@ -1895,7 +1981,14 @@ An existing judge binding that differs is replaced only after you confirm it.
 Owner or Admin only: a Member is told so.
 
 --yes asks nothing and accepts only what was passed: the judge from --judge,
-no detected command, no new repository entry.
+no detected command, no new repository entry. --judge also sets the UX flow
+judge when that judge reads images or video (otherwise the UX flow judge is
+not written, and setup says so); --ux-flow-judge sets a different one. A UX
+flow judge setting already stored is kept.
+
+--ux-flow-judge answers the UX flow judge question, which is then not asked.
+It must name a judge that reads images or video; any other exits 2 and
+writes nothing.
 
 Exit code 0 on success; 1 when the server refuses, a row differs, or the
 read-back does not match; 2 outside a git repository or for a usage error;
@@ -1904,7 +1997,8 @@ read-back does not match; 2 outside a git repository or for a usage error;
 Examples:
   levr gates setup
   levr gates setup --dry-run
-  levr gates setup --yes --judge claude`
+  levr gates setup --yes --judge claude
+  levr gates setup --yes --judge agy --ux-flow-judge gemini`
 	},
 	parameters: {
 		flags: {
@@ -1925,6 +2019,13 @@ Examples:
 				placeholder: "id",
 				optional: true
 			},
+			"ux-flow-judge": {
+				kind: "parsed",
+				parse: String,
+				brief: "The UX flow judge preset to bind: one that reads images or video (codex, claude, gemini)",
+				placeholder: "id",
+				optional: true
+			},
 			"workspace-id": {
 				kind: "parsed",
 				parse: String,
@@ -1939,7 +2040,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesSetupHandler } = await import("./setupHandler-BS60SaNr.js");
+		const { gatesSetupHandler } = await import("./setupHandler-CW1onvEX.js");
 		return gatesSetupHandler;
 	}
 });
@@ -1949,8 +2050,8 @@ Examples:
 async function gatesStatusHandler(flags, issue) {
 	if (flags.verbose) this.logger.setVerbose(true);
 	const out = (s) => this.process.stdout.write(`${s}\n`);
-	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-Pgm0FW6H.js");
-	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-C38_Jwfg.js");
+	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-D0DZoIQN.js");
+	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-Ct7h2HtO.js");
 	const session = await openGateSession.call(this, flags["workspace-id"]);
 	if (!session) return;
 	const resolved = await resolveIssueRef.call(this, issue, session.workspaceId);
@@ -1964,7 +2065,7 @@ async function gatesStatusHandler(flags, issue) {
 			out(`${gate.gate_name ?? gate.link_id}: ${gate.status}`);
 		}
 		const outcomes = await checkIssueCiGates(deps, resolved.issueId, void 0, /* @__PURE__ */ new Map(), 1);
-		const { outcomeFails } = await import("./wait-DmelWMRA.js");
+		const { outcomeFails } = await import("./wait-CReKxrlJ.js");
 		this.process.exitCode = outcomes.some(outcomeFails) ? 1 : 0;
 	} catch (error) {
 		if (!(error instanceof CiWorkflowError)) throw error;
@@ -2100,7 +2201,7 @@ Example:
 		}
 	},
 	func: async function(flags, file) {
-		const { addGateToFile } = await import("./gateFileHandler-Co-lVfYw.js");
+		const { addGateToFile } = await import("./gateFileHandler-CDxdLGpo.js");
 		addGateToFile.call(this, flags, file);
 	}
 });
@@ -2230,7 +2331,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	func: async function(flags, ...files) {
-		const { deployGateFiles, gatesDeployHandler } = await import("./gateFileHandler-Co-lVfYw.js");
+		const { deployGateFiles, gatesDeployHandler } = await import("./gateFileHandler-CDxdLGpo.js");
 		if (flags.plan === void 0 && flags["issue-map"] === void 0) {
 			await deployGateFiles.call(this, flags, files);
 			return;
@@ -2292,7 +2393,7 @@ Example:
 		aliases: { w: "workspace-id" }
 	},
 	func: async function(flags, file) {
-		const { diffGateFile } = await import("./gateFileHandler-Co-lVfYw.js");
+		const { diffGateFile } = await import("./gateFileHandler-CDxdLGpo.js");
 		await diffGateFile.call(this, flags, file);
 	}
 });
@@ -2384,7 +2485,7 @@ Example:
 		}
 	},
 	func: async function(flags, file, id) {
-		const { editGateInFile } = await import("./gateFileHandler-Co-lVfYw.js");
+		const { editGateInFile } = await import("./gateFileHandler-CDxdLGpo.js");
 		editGateInFile.call(this, flags, file, id);
 	}
 });
@@ -2433,7 +2534,7 @@ Example:
 		}
 	},
 	func: async function(flags, file) {
-		const { initGateFile } = await import("./gateFileHandler-Co-lVfYw.js");
+		const { initGateFile } = await import("./gateFileHandler-CDxdLGpo.js");
 		initGateFile.call(this, flags, file);
 	}
 });
@@ -2496,7 +2597,7 @@ Example:
 		aliases: { w: "workspace-id" }
 	},
 	func: async function(flags, issue) {
-		const { pullGateFile } = await import("./gateFileHandler-Co-lVfYw.js");
+		const { pullGateFile } = await import("./gateFileHandler-CDxdLGpo.js");
 		await pullGateFile.call(this, flags, issue);
 	}
 });
@@ -2531,7 +2632,7 @@ Example:
 		flags: {}
 	},
 	func: async function(_flags, file, id) {
-		const { removeGateFromFile } = await import("./gateFileHandler-Co-lVfYw.js");
+		const { removeGateFromFile } = await import("./gateFileHandler-CDxdLGpo.js");
 		removeGateFromFile.call(this, {}, file, id);
 	}
 });
@@ -2554,7 +2655,7 @@ const gatesRenderCommand = buildCommand({
 		flags: {}
 	},
 	func: async function(_flags, file) {
-		const { renderGateFile } = await import("./gateFileHandler-Co-lVfYw.js");
+		const { renderGateFile } = await import("./gateFileHandler-CDxdLGpo.js");
 		renderGateFile.call(this, {}, file);
 	}
 });
@@ -2572,7 +2673,7 @@ const gatesSchemaCommand = buildCommand({
 		flags: {}
 	},
 	func: async function() {
-		const { printGateFileSchema } = await import("./gateFileHandler-Co-lVfYw.js");
+		const { printGateFileSchema } = await import("./gateFileHandler-CDxdLGpo.js");
 		printGateFileSchema.call(this, {});
 	}
 });
@@ -2609,7 +2710,7 @@ Example:
 		} }
 	},
 	func: async function(flags, ...files) {
-		const { setGateFileIssue } = await import("./gateFileHandler-Co-lVfYw.js");
+		const { setGateFileIssue } = await import("./gateFileHandler-CDxdLGpo.js");
 		setGateFileIssue.call(this, flags, ...files);
 	}
 });
@@ -2631,11 +2732,11 @@ and refusals. A governed change (a gate that has run, on an issue whose work
 has started) needs --change-reason and --change-reason-code here too, as it
 does on deploy.
 
-Each judge gate (spec_conformance, behavioral_intent, edge_case_coverage) is
-also checked offline: its path must name exactly one readable file in the
-checkout, and its question is linted for wording a judge reads badly. A
-blocking finding exits 1; warnings print and the file still passes. A file
-with no gates is an error.
+Each semantic code check (spec_conformance, behavioral_intent,
+edge_case_coverage) is also checked offline: its path must name exactly one
+readable file in the checkout, and its question is linted for wording a judge
+reads badly. A blocking finding exits 1; warnings print and the file still
+passes. A file with no gates is an error.
 
 --plan <plan.md> checks a legacy plan's markdown gate tables the same way,
 without deploying (the checks levr gates deploy --plan runs first).
@@ -2712,7 +2813,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	func: async function(flags, ...files) {
-		const { validateGateFiles } = await import("./gateFileHandler-Co-lVfYw.js");
+		const { validateGateFiles } = await import("./gateFileHandler-CDxdLGpo.js");
 		await validateGateFiles.call(this, flags, ...files);
 	}
 });
@@ -2754,7 +2855,7 @@ Examples:
 		} }
 	},
 	func: async function(flags, dir) {
-		const { planIndex } = await import("./planIndexHandler-aV7wf56s.js");
+		const { planIndex } = await import("./planIndexHandler-Cw4itS4c.js");
 		planIndex.call(this, flags, dir);
 	}
 });
@@ -2868,7 +2969,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { attachHandler } = await import("./attachHandler-BNKssziG.js");
+		const { attachHandler } = await import("./attachHandler-DaR5a1V3.js");
 		return attachHandler;
 	}
 });
@@ -2944,7 +3045,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { resultAppendHandler } = await import("./appendHandler-CbNGIESE.js");
+		const { resultAppendHandler } = await import("./appendHandler-DyW1QKju.js");
 		return resultAppendHandler;
 	}
 });
@@ -3049,7 +3150,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-D2ojZNrl.js");
+		const { proofHandler } = await import("./proofHandler-CCsypLZy.js");
 		return proofHandler.start;
 	}
 });
@@ -3069,7 +3170,7 @@ is sent. Edit the script afterwards and you must approve it again.`
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-D2ojZNrl.js");
+		const { proofHandler } = await import("./proofHandler-CCsypLZy.js");
 		return proofHandler.approveScript;
 	}
 });
@@ -3101,7 +3202,7 @@ the workspace default, is used.`
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-D2ojZNrl.js");
+		const { proofHandler } = await import("./proofHandler-CCsypLZy.js");
 		return proofHandler.voice;
 	}
 });
@@ -3125,7 +3226,7 @@ directory as the capture the narration plays over.`
 		dir: dirFlag
 	} },
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-D2ojZNrl.js");
+		const { proofHandler } = await import("./proofHandler-CCsypLZy.js");
 		return proofHandler.capture;
 	}
 });
@@ -3139,7 +3240,7 @@ exit code 1, before ffmpeg runs.`
 	},
 	parameters: { flags: { dir: dirFlag } },
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-D2ojZNrl.js");
+		const { proofHandler } = await import("./proofHandler-CCsypLZy.js");
 		return proofHandler.render;
 	}
 });
@@ -3154,7 +3255,7 @@ const proofReviewCommand = buildCommand({
 		dir: dirFlag
 	} },
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-D2ojZNrl.js");
+		const { proofHandler } = await import("./proofHandler-CCsypLZy.js");
 		return proofHandler.review;
 	}
 });
@@ -3167,7 +3268,7 @@ reviewed and approved again.`
 	},
 	parameters: { flags: { dir: dirFlag } },
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-D2ojZNrl.js");
+		const { proofHandler } = await import("./proofHandler-CCsypLZy.js");
 		return proofHandler.approve;
 	}
 });
@@ -3199,7 +3300,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-D2ojZNrl.js");
+		const { proofHandler } = await import("./proofHandler-CCsypLZy.js");
 		return proofHandler.publish;
 	}
 });
@@ -3298,7 +3399,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { rulesCheckHandler } = await import("./checkHandler-B08FWbwC.js");
+		const { rulesCheckHandler } = await import("./checkHandler-B9XLvfUJ.js");
 		return rulesCheckHandler;
 	}
 });
@@ -3376,7 +3477,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { rulesImportHandler } = await import("./importHandler-CQAS3JUs.js");
+		const { rulesImportHandler } = await import("./importHandler-BcxT1xtD.js");
 		return rulesImportHandler;
 	}
 });
@@ -3455,7 +3556,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { rulesWriteHandler } = await import("./writeHandler-DA1edpcc.js");
+		const { rulesWriteHandler } = await import("./writeHandler-CJrIsr1V.js");
 		return rulesWriteHandler;
 	}
 });
@@ -3510,6 +3611,7 @@ const gatesRoutes = buildRouteMap({
 		"mutation-score": gatesMutationScoreCommand,
 		refs: gatesRefsCommand,
 		run: gatesRunCommand,
+		judge: gatesJudgeCommand,
 		setup: gatesSetupCommand,
 		status: gatesStatusCommand,
 		wait: gatesWaitCommand
@@ -3726,7 +3828,7 @@ else if (argv.length === 0 && shouldRunOnboarding({
 	stdinIsTTY: process.stdin.isTTY,
 	stdoutIsTTY: process.stdout.isTTY
 })) {
-	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-XshMJXbN.js");
+	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-BMz-gA6M.js");
 	process.exitCode = await runOnboarding(await liveOnboardingDeps(process));
 } else {
 	let savedExitCode;

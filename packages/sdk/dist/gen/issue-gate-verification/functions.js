@@ -58,6 +58,20 @@ export const issueGateVerificationReportGateResultsV1 = (options) => {
   });
 };
 
+/** GET /v1/issue/{id}/ux-flow-input */
+export const issueGateVerificationUxFlowInputV1 = (options) => {
+  return (options?.client ?? _client).get({
+    security: [
+      {
+        scheme: 'bearer',
+        type: 'http',
+      },
+    ],
+    url: '/v1/issue/{id}/ux-flow-input',
+    ...options,
+  });
+};
+
 /** POST /v1/issue/{id}/gate-claims */
 export const issueGateVerificationClaimGateAttemptV1 = (options) => {
   return (options?.client ?? _client).post({

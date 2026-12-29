@@ -30,6 +30,8 @@ export declare const zIssueGateVerificationVerifyGatesV1Data: z.ZodType<import('
 
 export declare const zIssueGateVerificationReportGateResultsV1Data: z.ZodType<import('./types.js').IssueGateVerificationReportGateResultsV1Data>;
 
+export declare const zIssueGateVerificationUxFlowInputV1Data: z.ZodType<import('./types.js').IssueGateVerificationUxFlowInputV1Data>;
+
 export declare const zIssueGateVerificationClaimGateAttemptV1Data: z.ZodType<import('./types.js').IssueGateVerificationClaimGateAttemptV1Data>;
 
 export declare const zIssueGateVerificationReleaseGateClaimV1Data: z.ZodType<import('./types.js').IssueGateVerificationReleaseGateClaimV1Data>;
