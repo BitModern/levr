@@ -5,8 +5,8 @@ import { DEFAULT_TRANSFER_LIMITS, TABULAR_FORMATS, TABULAR_IMPORT_FORMATS, TRANS
 import { COVERAGE_DEFAULT_EXCLUDES } from "./coverage-defaults-CqNyOzFe.js";
 import "./gate-op-Dq1Xue2z.js";
 import { gatesInspectCommand } from "./inspect-B-QcJVcR.js";
-import { gatesWaitCommand } from "./wait-DYX6f-Yt.js";
-import { version } from "./package-DPbqLGTv.js";
+import { gatesWaitCommand } from "./wait-DOSeggvu.js";
+import { version } from "./package-CexVD_rb.js";
 import { buildApplication, buildCommand, buildRouteMap, numberParser, proposeCompletions, run, text_en } from "@stricli/core";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
@@ -185,7 +185,7 @@ Examples:
 		aliases: { y: "yes" }
 	},
 	loader: async () => {
-		const { mcpAddHandler } = await import("./addHandler-un6gXfyn.js");
+		const { mcpAddHandler } = await import("./addHandler-DtA9Ts2S.js");
 		return mcpAddHandler;
 	}
 });
@@ -254,7 +254,7 @@ Examples:
 		aliases: { d: "device-code" }
 	},
 	loader: async () => {
-		const { loginHandler } = await import("./loginHandler-zR5jv2Ey.js");
+		const { loginHandler } = await import("./loginHandler-BnhTre2P.js");
 		return loginHandler;
 	}
 });
@@ -298,7 +298,7 @@ Examples:
 		aliases: { d: "device-code" }
 	},
 	loader: async () => {
-		const { signupHandler } = await import("./loginHandler-zR5jv2Ey.js");
+		const { signupHandler } = await import("./loginHandler-BnhTre2P.js");
 		return signupHandler;
 	}
 });
@@ -337,7 +337,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { statusHandler } = await import("./statusHandler-Bece8KWn.js");
+		const { statusHandler } = await import("./statusHandler-CHHOL8PC.js");
 		return statusHandler;
 	}
 });
@@ -466,7 +466,7 @@ levr attach --manifest or later uploads.`
 		}
 	},
 	loader: async () => {
-		const { pushHandler } = await import("./pushHandler-7BOPxqG6.js");
+		const { pushHandler } = await import("./pushHandler-DS-aoU_J.js");
 		return pushHandler;
 	}
 });
@@ -691,7 +691,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { importHandler } = await import("./importHandler-BsEqT-WE.js");
+		const { importHandler } = await import("./importHandler-DDwn8YHf.js");
 		return importHandler;
 	}
 });
@@ -856,7 +856,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { exportHandler } = await import("./exportHandler-BBB3o5M_.js");
+		const { exportHandler } = await import("./exportHandler-FU2wZgPh.js");
 		return exportHandler;
 	}
 });
@@ -893,7 +893,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { googleConnectHandler } = await import("./connectHandler-QDV1Q5at.js");
+		const { googleConnectHandler } = await import("./connectHandler-_uU6O1Yd.js");
 		return googleConnectHandler;
 	}
 });
@@ -914,7 +914,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { listHandler } = await import("./listHandler-CvUTRGYe.js");
+		const { listHandler } = await import("./listHandler-w2jAEymY.js");
 		return listHandler;
 	}
 });
@@ -952,7 +952,7 @@ Examples:
 		flags: {}
 	},
 	loader: async () => {
-		const { selectHandler } = await import("./selectHandler-JQa8dkgL.js");
+		const { selectHandler } = await import("./selectHandler-DB3EWT2N.js");
 		return selectHandler;
 	}
 });
@@ -1018,7 +1018,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesBindingsExportHandler } = await import("./bindingsHandler-D8kh1MIo.js");
+		const { gatesBindingsExportHandler } = await import("./bindingsHandler-C2pIbokR.js");
 		return gatesBindingsExportHandler;
 	}
 });
@@ -1119,7 +1119,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { gatesBindingsImportHandler } = await import("./bindingsHandler-D8kh1MIo.js");
+		const { gatesBindingsImportHandler } = await import("./bindingsHandler-C2pIbokR.js");
 		return gatesBindingsImportHandler;
 	}
 });
@@ -1241,7 +1241,7 @@ Examples:
 	},
 	parameters: parameters(),
 	loader: async () => {
-		const { gatesBindingsAddHandler } = await import("./bindingsHandler-D8kh1MIo.js");
+		const { gatesBindingsAddHandler } = await import("./bindingsHandler-C2pIbokR.js");
 		return gatesBindingsAddHandler;
 	}
 });
@@ -1275,7 +1275,7 @@ Examples:
 	},
 	parameters: parameters(),
 	loader: async () => {
-		const { gatesBindingsSetHandler } = await import("./bindingsHandler-D8kh1MIo.js");
+		const { gatesBindingsSetHandler } = await import("./bindingsHandler-C2pIbokR.js");
 		return gatesBindingsSetHandler;
 	}
 });
@@ -1293,8 +1293,8 @@ async function gatesCiRunHandler(flags, opJson) {
 		this.process.exitCode = 1;
 		return;
 	}
-	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-Ja4AOUY8.js");
-	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-BAe7YmBU.js");
+	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-Cv3ZrGZB.js");
+	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-CSkdSvXX.js");
 	let op;
 	try {
 		op = parseCiOp(raw);
@@ -1314,7 +1314,7 @@ async function gatesCiRunHandler(flags, opJson) {
 			background: true
 		});
 		out(describeOutcome(outcome));
-		const { outcomeFails } = await import("./wait-BVyWQ8Im.js");
+		const { outcomeFails } = await import("./wait-Dn169-5n.js");
 		this.process.exitCode = outcomeFails(outcome) ? 1 : 0;
 	} catch (error) {
 		if (!(error instanceof CiWorkflowError)) throw error;
@@ -1673,7 +1673,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { gatesJudgeHandler } = await import("./judgeHandler-CrpEbfYr.js");
+		const { gatesJudgeHandler } = await import("./judgeHandler-CHfWsAFx.js");
 		return gatesJudgeHandler;
 	}
 });
@@ -1944,7 +1944,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesRunHandler } = await import("./runHandler-Ja4AOUY8.js");
+		const { gatesRunHandler } = await import("./runHandler-Cv3ZrGZB.js");
 		return gatesRunHandler;
 	}
 });
@@ -2040,7 +2040,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesSetupHandler } = await import("./setupHandler-eIer_gQN.js");
+		const { gatesSetupHandler } = await import("./setupHandler-DyvomwfJ.js");
 		return gatesSetupHandler;
 	}
 });
@@ -2050,8 +2050,8 @@ Examples:
 async function gatesStatusHandler(flags, issue) {
 	if (flags.verbose) this.logger.setVerbose(true);
 	const out = (s) => this.process.stdout.write(`${s}\n`);
-	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-Ja4AOUY8.js");
-	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-BAe7YmBU.js");
+	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-Cv3ZrGZB.js");
+	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-CSkdSvXX.js");
 	const session = await openGateSession.call(this, flags["workspace-id"]);
 	if (!session) return;
 	const resolved = await resolveIssueRef.call(this, issue, session.workspaceId);
@@ -2065,7 +2065,7 @@ async function gatesStatusHandler(flags, issue) {
 			out(`${gate.gate_name ?? gate.link_id}: ${gate.status}`);
 		}
 		const outcomes = await checkIssueCiGates(deps, resolved.issueId, void 0, /* @__PURE__ */ new Map(), 1);
-		const { outcomeFails } = await import("./wait-BVyWQ8Im.js");
+		const { outcomeFails } = await import("./wait-Dn169-5n.js");
 		this.process.exitCode = outcomes.some(outcomeFails) ? 1 : 0;
 	} catch (error) {
 		if (!(error instanceof CiWorkflowError)) throw error;
@@ -2201,7 +2201,7 @@ Example:
 		}
 	},
 	func: async function(flags, file) {
-		const { addGateToFile } = await import("./gateFileHandler-B5IU9Jj4.js");
+		const { addGateToFile } = await import("./gateFileHandler-DrlOsEP3.js");
 		addGateToFile.call(this, flags, file);
 	}
 });
@@ -2331,7 +2331,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	func: async function(flags, ...files) {
-		const { deployGateFiles, gatesDeployHandler } = await import("./gateFileHandler-B5IU9Jj4.js");
+		const { deployGateFiles, gatesDeployHandler } = await import("./gateFileHandler-DrlOsEP3.js");
 		if (flags.plan === void 0 && flags["issue-map"] === void 0) {
 			await deployGateFiles.call(this, flags, files);
 			return;
@@ -2393,7 +2393,7 @@ Example:
 		aliases: { w: "workspace-id" }
 	},
 	func: async function(flags, file) {
-		const { diffGateFile } = await import("./gateFileHandler-B5IU9Jj4.js");
+		const { diffGateFile } = await import("./gateFileHandler-DrlOsEP3.js");
 		await diffGateFile.call(this, flags, file);
 	}
 });
@@ -2485,7 +2485,7 @@ Example:
 		}
 	},
 	func: async function(flags, file, id) {
-		const { editGateInFile } = await import("./gateFileHandler-B5IU9Jj4.js");
+		const { editGateInFile } = await import("./gateFileHandler-DrlOsEP3.js");
 		editGateInFile.call(this, flags, file, id);
 	}
 });
@@ -2534,7 +2534,7 @@ Example:
 		}
 	},
 	func: async function(flags, file) {
-		const { initGateFile } = await import("./gateFileHandler-B5IU9Jj4.js");
+		const { initGateFile } = await import("./gateFileHandler-DrlOsEP3.js");
 		initGateFile.call(this, flags, file);
 	}
 });
@@ -2597,7 +2597,7 @@ Example:
 		aliases: { w: "workspace-id" }
 	},
 	func: async function(flags, issue) {
-		const { pullGateFile } = await import("./gateFileHandler-B5IU9Jj4.js");
+		const { pullGateFile } = await import("./gateFileHandler-DrlOsEP3.js");
 		await pullGateFile.call(this, flags, issue);
 	}
 });
@@ -2632,7 +2632,7 @@ Example:
 		flags: {}
 	},
 	func: async function(_flags, file, id) {
-		const { removeGateFromFile } = await import("./gateFileHandler-B5IU9Jj4.js");
+		const { removeGateFromFile } = await import("./gateFileHandler-DrlOsEP3.js");
 		removeGateFromFile.call(this, {}, file, id);
 	}
 });
@@ -2655,7 +2655,7 @@ const gatesRenderCommand = buildCommand({
 		flags: {}
 	},
 	func: async function(_flags, file) {
-		const { renderGateFile } = await import("./gateFileHandler-B5IU9Jj4.js");
+		const { renderGateFile } = await import("./gateFileHandler-DrlOsEP3.js");
 		renderGateFile.call(this, {}, file);
 	}
 });
@@ -2673,7 +2673,7 @@ const gatesSchemaCommand = buildCommand({
 		flags: {}
 	},
 	func: async function() {
-		const { printGateFileSchema } = await import("./gateFileHandler-B5IU9Jj4.js");
+		const { printGateFileSchema } = await import("./gateFileHandler-DrlOsEP3.js");
 		printGateFileSchema.call(this, {});
 	}
 });
@@ -2710,7 +2710,7 @@ Example:
 		} }
 	},
 	func: async function(flags, ...files) {
-		const { setGateFileIssue } = await import("./gateFileHandler-B5IU9Jj4.js");
+		const { setGateFileIssue } = await import("./gateFileHandler-DrlOsEP3.js");
 		setGateFileIssue.call(this, flags, ...files);
 	}
 });
@@ -2813,7 +2813,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	func: async function(flags, ...files) {
-		const { validateGateFiles } = await import("./gateFileHandler-B5IU9Jj4.js");
+		const { validateGateFiles } = await import("./gateFileHandler-DrlOsEP3.js");
 		await validateGateFiles.call(this, flags, ...files);
 	}
 });
@@ -2969,7 +2969,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { attachHandler } = await import("./attachHandler-C6Q3PbL8.js");
+		const { attachHandler } = await import("./attachHandler-BDEsGTvL.js");
 		return attachHandler;
 	}
 });
@@ -3045,7 +3045,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { resultAppendHandler } = await import("./appendHandler-DM3GetA7.js");
+		const { resultAppendHandler } = await import("./appendHandler-BJhRkQml.js");
 		return resultAppendHandler;
 	}
 });
@@ -3150,7 +3150,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-Xq0B8Jhx.js");
+		const { proofHandler } = await import("./proofHandler-CokN_C5t.js");
 		return proofHandler.start;
 	}
 });
@@ -3170,7 +3170,7 @@ is sent. Edit the script afterwards and you must approve it again.`
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-Xq0B8Jhx.js");
+		const { proofHandler } = await import("./proofHandler-CokN_C5t.js");
 		return proofHandler.approveScript;
 	}
 });
@@ -3202,7 +3202,7 @@ the workspace default, is used.`
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-Xq0B8Jhx.js");
+		const { proofHandler } = await import("./proofHandler-CokN_C5t.js");
 		return proofHandler.voice;
 	}
 });
@@ -3226,7 +3226,7 @@ directory as the capture the narration plays over.`
 		dir: dirFlag
 	} },
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-Xq0B8Jhx.js");
+		const { proofHandler } = await import("./proofHandler-CokN_C5t.js");
 		return proofHandler.capture;
 	}
 });
@@ -3240,7 +3240,7 @@ exit code 1, before ffmpeg runs.`
 	},
 	parameters: { flags: { dir: dirFlag } },
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-Xq0B8Jhx.js");
+		const { proofHandler } = await import("./proofHandler-CokN_C5t.js");
 		return proofHandler.render;
 	}
 });
@@ -3255,7 +3255,7 @@ const proofReviewCommand = buildCommand({
 		dir: dirFlag
 	} },
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-Xq0B8Jhx.js");
+		const { proofHandler } = await import("./proofHandler-CokN_C5t.js");
 		return proofHandler.review;
 	}
 });
@@ -3268,7 +3268,7 @@ reviewed and approved again.`
 	},
 	parameters: { flags: { dir: dirFlag } },
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-Xq0B8Jhx.js");
+		const { proofHandler } = await import("./proofHandler-CokN_C5t.js");
 		return proofHandler.approve;
 	}
 });
@@ -3300,7 +3300,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-Xq0B8Jhx.js");
+		const { proofHandler } = await import("./proofHandler-CokN_C5t.js");
 		return proofHandler.publish;
 	}
 });
@@ -3399,7 +3399,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { rulesCheckHandler } = await import("./checkHandler-CMThUCfr.js");
+		const { rulesCheckHandler } = await import("./checkHandler-lv8YEmz8.js");
 		return rulesCheckHandler;
 	}
 });
@@ -3477,7 +3477,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { rulesImportHandler } = await import("./importHandler-CBShaDFg.js");
+		const { rulesImportHandler } = await import("./importHandler-YAKACL1P.js");
 		return rulesImportHandler;
 	}
 });
@@ -3556,7 +3556,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { rulesWriteHandler } = await import("./writeHandler-C7__Qy99.js");
+		const { rulesWriteHandler } = await import("./writeHandler-BfjNjOpe.js");
 		return rulesWriteHandler;
 	}
 });
@@ -3769,6 +3769,19 @@ function loadEnvFile(cwd = process.cwd(), env = process.env) {
 }
 
 //#endregion
+//#region src/utils/sticky-exit-code.ts
+function stickyExitCode(target) {
+	let failed;
+	return {
+		process: new Proxy(target, { set(obj, prop, value) {
+			if (prop === "exitCode" && typeof value === "number" && value !== 0) failed = value;
+			return Reflect.set(obj, prop, value);
+		} }),
+		failed: () => failed
+	};
+}
+
+//#endregion
 //#region src/onboarding/interactive.ts
 /**
 * Does a bare `levr` run the onboarding wizard? (ENG-8227, plan ENG-8199 D9)
@@ -3828,16 +3841,13 @@ else if (argv.length === 0 && shouldRunOnboarding({
 	stdinIsTTY: process.stdin.isTTY,
 	stdoutIsTTY: process.stdout.isTTY
 })) {
-	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-CtKk6kRC.js");
+	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-Bd5O0X0n.js");
 	process.exitCode = await runOnboarding(await liveOnboardingDeps(process));
 } else {
-	let savedExitCode;
-	const processProxy = new Proxy(process, { set(target, prop, value) {
-		if (prop === "exitCode" && typeof value === "number" && value !== 0) savedExitCode = value;
-		return Reflect.set(target, prop, value);
-	} });
-	await run(app, isBareInvocation(argv) ? [] : argv, buildContext(processProxy));
-	if (savedExitCode !== void 0) process.exitCode = savedExitCode;
+	const sticky = stickyExitCode(process);
+	await run(app, isBareInvocation(argv) ? [] : argv, buildContext(sticky.process));
+	const failed = sticky.failed();
+	if (failed !== void 0) process.exitCode = failed;
 }
 
 //#endregion

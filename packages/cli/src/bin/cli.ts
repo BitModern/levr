@@ -4,6 +4,7 @@ import { buildContext } from '../context.js';
 import { app } from '../app.js';
 import { proposeCompletionLines } from '../completion.js';
 import { loadEnvFile } from '../utils/load-env-file.js';
+import { stickyExitCode } from '../utils/sticky-exit-code.js';
 import {
   isBareInvocation,
   shouldRunOnboarding,
@@ -72,27 +73,18 @@ if (argv[0] === '__complete') {
 } else {
   // Stricli's run() overwrites process.exitCode with its own ExitCode
   // after the handler completes, discarding any exitCode set by handlers.
-  // Proxy process to capture non-zero exitCode before Stricli resets it.
-  let savedExitCode: number | undefined;
-  const processProxy = new Proxy(process, {
-    set(target, prop, value: unknown) {
-      if (prop === 'exitCode' && typeof value === 'number' && value !== 0) {
-        savedExitCode = value;
-      }
-      return Reflect.set(target, prop, value);
-    },
-  });
+  // Proxy process to capture non-zero exitCode before Stricli resets it. A
+  // failing exit code sticks: see `stickyExitCode` for the rule handlers
+  // must follow.
+  const sticky = stickyExitCode(process);
 
   // `levr --non-interactive` alone is a bare `levr` that must not prompt: it
   // prints the same help a bare `levr` prints without a terminal.
   const stricliArgv = isBareInvocation(argv) ? [] : argv;
-  await run(
-    app,
-    stricliArgv,
-    buildContext(processProxy as unknown as NodeJS.Process),
-  );
+  await run(app, stricliArgv, buildContext(sticky.process));
 
-  if (savedExitCode !== undefined) {
-    process.exitCode = savedExitCode;
+  const failed = sticky.failed();
+  if (failed !== undefined) {
+    process.exitCode = failed;
   }
 }

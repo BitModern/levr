@@ -1091,11 +1091,20 @@ export async function gatesJudgeHandler(
   };
 
   // Without a session or the issue: each call prints why and returns null.
-  this.process.exitCode = 1;
+  // The failing exit code is written HERE, on the paths that fail, and never
+  // as a default taken back on success: the binary keeps the last non-zero
+  // exit code a handler writes (`stickyExitCode`), so "1 until proven
+  // otherwise" made a recorded PASS exit 1 in 0.16.0.
   const session = await deps.openSession(this, flags['workspace-id']);
-  if (!session) return;
+  if (!session) {
+    this.process.exitCode = 1;
+    return;
+  }
   const resolved = await deps.resolveIssue(this, issue, session.workspaceId);
-  if (!resolved) return;
+  if (!resolved) {
+    this.process.exitCode = 1;
+    return;
+  }
   const issueId = resolved.issueId;
 
   const fetched = await deps.issueGateVerificationUxFlowInputV1({

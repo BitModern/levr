@@ -28,6 +28,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { refreshToken } from '../../auth/token-refresh.js';
 import type { LocalContext } from '../../context.js';
+import { stickyExitCode } from '../../utils/sticky-exit-code.js';
 import {
   gatesJudgeDeps,
   gatesJudgeHandler,
@@ -103,15 +104,32 @@ const baseFlags: GatesJudgeFlags = {
   'dry-run': false,
 };
 
+/**
+ * A `process` that ends as the real binary does: `src/bin/cli.ts` keeps the
+ * last non-zero exit code a handler wrote, whatever is written after it. So
+ * reading `exitCode` here gives that failing code when there was one, and the
+ * last value written otherwise. A plain object let the handler write 1 first
+ * and 0 on a pass, which the published 0.16.0 turned into exit 1.
+ */
+function binaryProcess(out: string[], err: string[]) {
+  const sticky = stickyExitCode({
+    stdout: { write: (s: string) => out.push(s) },
+    stderr: { write: (s: string) => err.push(s) },
+    exitCode: undefined as number | undefined,
+  });
+  return new Proxy(sticky.process, {
+    get(target, prop, receiver) {
+      if (prop === 'exitCode') return sticky.failed() ?? target.exitCode;
+      return Reflect.get(target, prop, receiver) as unknown;
+    },
+  });
+}
+
 function context() {
   const out: string[] = [];
   const err: string[] = [];
   const ctx = {
-    process: {
-      stdout: { write: (s: string) => out.push(s) },
-      stderr: { write: (s: string) => err.push(s) },
-      exitCode: undefined as number | undefined,
-    },
+    process: binaryProcess(out, err),
     logger: {
       setVerbose: () => {},
       error: (m: string) => err.push(`${m}\n`),
