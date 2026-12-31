@@ -14,10 +14,13 @@ export type ImportCreateV1Body = {
 export type ImportResponseDto = {
   id: string;
   team_id: string;
-  status: "processing" | "completed" | "completed_with_warnings" | "failed";
+  status: "queued" | "processing" | "completed" | "completed_with_warnings" | "failed";
   format: "junit" | "gherkin" | "cucumber-json" | "ctrf-json";
   created_at: string;
   completed_at: string;
+  attempts: number;
+  started_at?: string;
+  status_url?: string;
   result?: {
   run_id?: string;
   root_folder_id: string;
@@ -75,6 +78,24 @@ export type ImportResponseDto = {
   automation_source_name?: string;
 };
 
+export type ImportJobStateDto = {
+  id: string;
+  status: "queued" | "processing" | "completed" | "completed_with_warnings" | "failed";
+  status_url: string;
+};
+
+export type ImportRefusedDto = {
+  statusCode: number;
+  error: string;
+  message: string;
+};
+
+export type ImportJobNotFoundDto = {
+  statusCode: number;
+  error: string;
+  message: string;
+};
+
 export type ImportCreateV1Data = {
   body: ImportCreateV1Body;
   path?: never;
@@ -84,7 +105,30 @@ export type ImportCreateV1Data = {
 
 export type ImportCreateV1Responses = {
   200: ImportResponseDto;
+  202: ImportJobStateDto;
 };
 
-export type ImportCreateV1Errors = unknown;
+export type ImportCreateV1Errors = {
+  503: ImportJobStateDto | ImportRefusedDto;
+};
+
+export type ImportFindOneV1Data = {
+  body?: never;
+  path: {
+    id: string;
+  };
+  query?: {
+    team_id?: string;
+    include_results?: boolean;
+  };
+  url: '/v1/imports/{id}';
+};
+
+export type ImportFindOneV1Responses = {
+  200: ImportResponseDto;
+};
+
+export type ImportFindOneV1Errors = {
+  404: ImportJobNotFoundDto;
+};
 

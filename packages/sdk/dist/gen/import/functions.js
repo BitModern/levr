@@ -26,3 +26,17 @@ export const importCreateV1 = (options) => {
   });
 };
 
+/** GET /v1/imports/{id} */
+export const importFindOneV1 = (options) => {
+  return (options?.client ?? _client).get({
+    security: [
+      {
+        scheme: 'bearer',
+        type: 'http',
+      },
+    ],
+    url: '/v1/imports/{id}',
+    ...options,
+  });
+};
+

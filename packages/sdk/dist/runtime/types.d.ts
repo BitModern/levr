@@ -25,7 +25,9 @@ export interface RequestOptions {
     parseAs?: 'json' | 'text' | 'blob' | 'arrayBuffer' | 'stream' | 'auto';
     responseStyle?: 'data' | 'fields';
 }
+export type WithoutPrefer<Headers> = Headers extends unknown ? string extends keyof Headers ? never : 'prefer' extends Lowercase<keyof Headers & string> ? never : Headers : never;
 type UnwrapResponse<T> = T extends Record<string, unknown> ? keyof T extends never ? T : T[keyof T] : T;
+type UnwrapError<T> = [keyof T] extends [never] ? T : [keyof T] extends [number] ? Partial<T[keyof T]> | string : T;
 export type RequestResult<TData = unknown, TError = unknown, ThrowOnError extends boolean = boolean> = ThrowOnError extends true ? Promise<{
     ok: true;
     data: UnwrapResponse<TData>;
@@ -40,7 +42,7 @@ export type RequestResult<TData = unknown, TError = unknown, ThrowOnError extend
 } | {
     ok: false;
     data: undefined;
-    error: TError;
+    error: UnwrapError<TError>;
     request: Request;
     response: Response;
 }>;

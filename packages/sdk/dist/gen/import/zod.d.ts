@@ -10,5 +10,19 @@ export declare const zImportResponseDto: z.ZodType<import('./types.js').ImportRe
 
 export type ImportResponseDtoZodType = z.infer<typeof zImportResponseDto>;
 
+export declare const zImportJobStateDto: z.ZodType<import('./types.js').ImportJobStateDto>;
+
+export type ImportJobStateDtoZodType = z.infer<typeof zImportJobStateDto>;
+
+export declare const zImportRefusedDto: z.ZodType<import('./types.js').ImportRefusedDto>;
+
+export type ImportRefusedDtoZodType = z.infer<typeof zImportRefusedDto>;
+
+export declare const zImportJobNotFoundDto: z.ZodType<import('./types.js').ImportJobNotFoundDto>;
+
+export type ImportJobNotFoundDtoZodType = z.infer<typeof zImportJobNotFoundDto>;
+
 export declare const zImportCreateV1Data: z.ZodType<import('./types.js').ImportCreateV1Data>;
+
+export declare const zImportFindOneV1Data: z.ZodType<import('./types.js').ImportFindOneV1Data>;
 

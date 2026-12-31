@@ -17,10 +17,13 @@ export const zImportCreateV1Body = /* @__PURE__ */ z.object({
 export const zImportResponseDto = /* @__PURE__ */ z.object({
   id: z.string(),
   team_id: z.string(),
-  status: z.enum(["processing", "completed", "completed_with_warnings", "failed"]),
+  status: z.enum(["queued", "processing", "completed", "completed_with_warnings", "failed"]),
   format: z.enum(["junit", "gherkin", "cucumber-json", "ctrf-json"]),
   created_at: z.string(),
   completed_at: z.string(),
+  attempts: z.number(),
+  started_at: z.string().optional(),
+  status_url: z.string().optional(),
   result: z.object({
   run_id: z.string().optional(),
   root_folder_id: z.string(),
@@ -78,8 +81,37 @@ export const zImportResponseDto = /* @__PURE__ */ z.object({
   automation_source_name: z.string().optional(),
 });
 
+export const zImportJobStateDto = /* @__PURE__ */ z.object({
+  id: z.string(),
+  status: z.enum(["queued", "processing", "completed", "completed_with_warnings", "failed"]),
+  status_url: z.string(),
+});
+
+export const zImportRefusedDto = /* @__PURE__ */ z.object({
+  statusCode: z.number(),
+  error: z.string(),
+  message: z.string(),
+});
+
+export const zImportJobNotFoundDto = /* @__PURE__ */ z.object({
+  statusCode: z.number(),
+  error: z.string(),
+  message: z.string(),
+});
+
 export const zImportCreateV1Data = /* @__PURE__ */ z.object({
   body: zImportCreateV1Body,
   url: z.literal('/v1/imports'),
+});
+
+export const zImportFindOneV1Data = /* @__PURE__ */ z.object({
+  path: z.object({
+    'id': z.string(),
+  }),
+  query: z.object({
+    'team_id': z.string().optional(),
+    'include_results': z.boolean().optional(),
+  }).optional(),
+  url: z.literal('/v1/imports/{id}'),
 });
 
