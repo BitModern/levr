@@ -44,6 +44,11 @@ import { planIndexCommand } from './commands/plan/index-command.js';
 import { attachCommand } from './commands/attach.js';
 import { resultAppendCommand } from './commands/result/append.js';
 import { proofRoutes } from './commands/proof/proof.js';
+import { allowListRoutes } from './commands/connections/allowList.js';
+import {
+  githubOnDemandRoutes,
+  jiraOnDemandRoutes,
+} from './commands/connections/onDemand.js';
 import { rulesCheckCommand } from './commands/rules/check.js';
 import { rulesImportCommand } from './commands/rules/import.js';
 import { rulesWriteCommand } from './commands/rules/write.js';
@@ -179,6 +184,26 @@ const mcpRoutes = buildRouteMap({
   },
 });
 
+// internal (plan internal D6): a connection's on-demand linking settings.
+const jiraRoutes = buildRouteMap({
+  routes: {
+    'on-demand': jiraOnDemandRoutes,
+    'allow-list': allowListRoutes,
+  },
+  docs: {
+    brief: 'Manage Jira connections',
+  },
+});
+
+const githubRoutes = buildRouteMap({
+  routes: {
+    'on-demand': githubOnDemandRoutes,
+  },
+  docs: {
+    brief: 'Manage GitHub connections',
+  },
+});
+
 const routes = buildRouteMap({
   routes: {
     mcp: mcpRoutes,
@@ -191,6 +216,8 @@ const routes = buildRouteMap({
     // internal D8: streamed export of tests, issues, runs and data sets.
     export: exportCommand,
     google: googleRoutes,
+    jira: jiraRoutes,
+    github: githubRoutes,
     attach: attachCommand,
     result: resultRoutes,
     // internal D9 (internal): narrated proof videos for an issue.

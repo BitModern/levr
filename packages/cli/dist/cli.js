@@ -5,8 +5,8 @@ import { DEFAULT_TRANSFER_LIMITS, TABULAR_FORMATS, TABULAR_IMPORT_FORMATS, TRANS
 import { COVERAGE_DEFAULT_EXCLUDES } from "./coverage-defaults-CqNyOzFe.js";
 import "./gate-op-Dq1Xue2z.js";
 import { gatesInspectCommand } from "./inspect-B-QcJVcR.js";
-import { gatesWaitCommand } from "./wait-CdMhj9gE.js";
-import { version } from "./package-C2xTLT-e.js";
+import { gatesWaitCommand } from "./wait-D-f9Lh-M.js";
+import { version } from "./package-hiWw4AOk.js";
 import { buildApplication, buildCommand, buildRouteMap, numberParser, proposeCompletions, run, text_en } from "@stricli/core";
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
@@ -185,7 +185,7 @@ Examples:
 		aliases: { y: "yes" }
 	},
 	loader: async () => {
-		const { mcpAddHandler } = await import("./addHandler-C_o-b8aU.js");
+		const { mcpAddHandler } = await import("./addHandler-DhKN4mk_.js");
 		return mcpAddHandler;
 	}
 });
@@ -254,7 +254,7 @@ Examples:
 		aliases: { d: "device-code" }
 	},
 	loader: async () => {
-		const { loginHandler } = await import("./loginHandler-D9Z_9bHN.js");
+		const { loginHandler } = await import("./loginHandler-CLw-km7W.js");
 		return loginHandler;
 	}
 });
@@ -298,7 +298,7 @@ Examples:
 		aliases: { d: "device-code" }
 	},
 	loader: async () => {
-		const { signupHandler } = await import("./loginHandler-D9Z_9bHN.js");
+		const { signupHandler } = await import("./loginHandler-CLw-km7W.js");
 		return signupHandler;
 	}
 });
@@ -337,7 +337,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { statusHandler } = await import("./statusHandler-BetXTGoq.js");
+		const { statusHandler } = await import("./statusHandler-D7S_q7NJ.js");
 		return statusHandler;
 	}
 });
@@ -492,7 +492,7 @@ limit of the step.`
 		}
 	},
 	loader: async () => {
-		const { pushHandler } = await import("./pushHandler-D8GzQQtW.js");
+		const { pushHandler } = await import("./pushHandler-B5-j64mF.js");
 		return pushHandler;
 	}
 });
@@ -717,7 +717,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { importHandler } = await import("./importHandler-B9cQx6-2.js");
+		const { importHandler } = await import("./importHandler-ByTRSnUS.js");
 		return importHandler;
 	}
 });
@@ -882,7 +882,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { exportHandler } = await import("./exportHandler-6mpXBwHn.js");
+		const { exportHandler } = await import("./exportHandler-CfkuksYw.js");
 		return exportHandler;
 	}
 });
@@ -919,7 +919,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { googleConnectHandler } = await import("./connectHandler-Da4cPiek.js");
+		const { googleConnectHandler } = await import("./connectHandler-BrG5ZtEP.js");
 		return googleConnectHandler;
 	}
 });
@@ -940,7 +940,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { listHandler } = await import("./listHandler-qZVHyDYY.js");
+		const { listHandler } = await import("./listHandler-BUswZAvZ.js");
 		return listHandler;
 	}
 });
@@ -978,7 +978,7 @@ Examples:
 		flags: {}
 	},
 	loader: async () => {
-		const { selectHandler } = await import("./selectHandler-CDnQZh_d.js");
+		const { selectHandler } = await import("./selectHandler-Btd0rn_z.js");
 		return selectHandler;
 	}
 });
@@ -995,7 +995,7 @@ Examples:
 	},
 	parameters: {},
 	loader: async () => {
-		const { currentHandler } = await import("./currentHandler-Dnx-15IK.js");
+		const { currentHandler } = await import("./currentHandler-EbNQ1xpQ.js");
 		return currentHandler;
 	}
 });
@@ -1044,7 +1044,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesBindingsExportHandler } = await import("./bindingsHandler-DGxja8_o.js");
+		const { gatesBindingsExportHandler } = await import("./bindingsHandler-2gPbX8rU.js");
 		return gatesBindingsExportHandler;
 	}
 });
@@ -1145,7 +1145,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { gatesBindingsImportHandler } = await import("./bindingsHandler-DGxja8_o.js");
+		const { gatesBindingsImportHandler } = await import("./bindingsHandler-2gPbX8rU.js");
 		return gatesBindingsImportHandler;
 	}
 });
@@ -1267,7 +1267,7 @@ Examples:
 	},
 	parameters: parameters(),
 	loader: async () => {
-		const { gatesBindingsAddHandler } = await import("./bindingsHandler-DGxja8_o.js");
+		const { gatesBindingsAddHandler } = await import("./bindingsHandler-2gPbX8rU.js");
 		return gatesBindingsAddHandler;
 	}
 });
@@ -1301,7 +1301,7 @@ Examples:
 	},
 	parameters: parameters(),
 	loader: async () => {
-		const { gatesBindingsSetHandler } = await import("./bindingsHandler-DGxja8_o.js");
+		const { gatesBindingsSetHandler } = await import("./bindingsHandler-2gPbX8rU.js");
 		return gatesBindingsSetHandler;
 	}
 });
@@ -1319,8 +1319,8 @@ async function gatesCiRunHandler(flags, opJson) {
 		this.process.exitCode = 1;
 		return;
 	}
-	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-CnJWw3Ps.js");
-	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-70Fi-loh.js");
+	const { openGateSession, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-CeC5pXFV.js");
+	const { CiWorkflowError, describeOutcome, parseCiOp, runCiWorkflowOp } = await import("./ci-workflow-3B5Vg7H8.js");
 	let op;
 	try {
 		op = parseCiOp(raw);
@@ -1340,7 +1340,7 @@ async function gatesCiRunHandler(flags, opJson) {
 			background: true
 		});
 		out(describeOutcome(outcome));
-		const { outcomeFails } = await import("./wait-BeJWqilU.js");
+		const { outcomeFails } = await import("./wait-C1v7zVV1.js");
 		this.process.exitCode = outcomeFails(outcome) ? 1 : 0;
 	} catch (error) {
 		if (!(error instanceof CiWorkflowError)) throw error;
@@ -1476,7 +1476,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { gatesChangedCoverageHandler } = await import("./changedCoverageHandler-CZgydHoY.js");
+		const { gatesChangedCoverageHandler } = await import("./changedCoverageHandler-C61pRM9i.js");
 		return gatesChangedCoverageHandler;
 	}
 });
@@ -1544,7 +1544,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { gatesDependencyAuditHandler } = await import("./dependencyAuditHandler-CroZpiPM.js");
+		const { gatesDependencyAuditHandler } = await import("./dependencyAuditHandler-50t3IY3M.js");
 		return gatesDependencyAuditHandler;
 	}
 });
@@ -1614,7 +1614,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { gatesFailsOnBaseHandler } = await import("./failsOnBaseHandler-Cevcphh_.js");
+		const { gatesFailsOnBaseHandler } = await import("./failsOnBaseHandler-v_zd4nFt.js");
 		return gatesFailsOnBaseHandler;
 	}
 });
@@ -1699,7 +1699,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { gatesJudgeHandler } = await import("./judgeHandler-CcrDknLZ.js");
+		const { gatesJudgeHandler } = await import("./judgeHandler-Dze0-4FD.js");
 		return gatesJudgeHandler;
 	}
 });
@@ -1789,7 +1789,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { gatesMutationScoreHandler } = await import("./mutationScoreHandler-BltvjaQq.js");
+		const { gatesMutationScoreHandler } = await import("./mutationScoreHandler-Cz4VYBGQ.js");
 		return gatesMutationScoreHandler;
 	}
 });
@@ -1857,7 +1857,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { gatesRefsHandler } = await import("./refsHandler-BaY-RTKp.js");
+		const { gatesRefsHandler } = await import("./refsHandler-DoJMrMgc.js");
 		return gatesRefsHandler;
 	}
 });
@@ -1970,7 +1970,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesRunHandler } = await import("./runHandler-CnJWw3Ps.js");
+		const { gatesRunHandler } = await import("./runHandler-CeC5pXFV.js");
 		return gatesRunHandler;
 	}
 });
@@ -2066,7 +2066,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { gatesSetupHandler } = await import("./setupHandler-DaAcv4DG.js");
+		const { gatesSetupHandler } = await import("./setupHandler-BbqfgWwx.js");
 		return gatesSetupHandler;
 	}
 });
@@ -2076,8 +2076,8 @@ Examples:
 async function gatesStatusHandler(flags, issue) {
 	if (flags.verbose) this.logger.setVerbose(true);
 	const out = (s) => this.process.stdout.write(`${s}\n`);
-	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-CnJWw3Ps.js");
-	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-70Fi-loh.js");
+	const { openGateSession, resolveIssueRef, sdkCiGateApi, gatesRunDeps } = await import("./runHandler-CeC5pXFV.js");
+	const { checkIssueCiGates, CiWorkflowError } = await import("./ci-workflow-3B5Vg7H8.js");
 	const session = await openGateSession.call(this, flags["workspace-id"]);
 	if (!session) return;
 	const resolved = await resolveIssueRef.call(this, issue, session.workspaceId);
@@ -2091,7 +2091,7 @@ async function gatesStatusHandler(flags, issue) {
 			out(`${gate.gate_name ?? gate.link_id}: ${gate.status}`);
 		}
 		const outcomes = await checkIssueCiGates(deps, resolved.issueId, void 0, /* @__PURE__ */ new Map(), 1);
-		const { outcomeFails } = await import("./wait-BeJWqilU.js");
+		const { outcomeFails } = await import("./wait-C1v7zVV1.js");
 		this.process.exitCode = outcomes.some(outcomeFails) ? 1 : 0;
 	} catch (error) {
 		if (!(error instanceof CiWorkflowError)) throw error;
@@ -2227,7 +2227,7 @@ Example:
 		}
 	},
 	func: async function(flags, file) {
-		const { addGateToFile } = await import("./gateFileHandler-D6sKC2uj.js");
+		const { addGateToFile } = await import("./gateFileHandler-CxSyX1UL.js");
 		addGateToFile.call(this, flags, file);
 	}
 });
@@ -2357,7 +2357,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	func: async function(flags, ...files) {
-		const { deployGateFiles, gatesDeployHandler } = await import("./gateFileHandler-D6sKC2uj.js");
+		const { deployGateFiles, gatesDeployHandler } = await import("./gateFileHandler-CxSyX1UL.js");
 		if (flags.plan === void 0 && flags["issue-map"] === void 0) {
 			await deployGateFiles.call(this, flags, files);
 			return;
@@ -2419,7 +2419,7 @@ Example:
 		aliases: { w: "workspace-id" }
 	},
 	func: async function(flags, file) {
-		const { diffGateFile } = await import("./gateFileHandler-D6sKC2uj.js");
+		const { diffGateFile } = await import("./gateFileHandler-CxSyX1UL.js");
 		await diffGateFile.call(this, flags, file);
 	}
 });
@@ -2511,7 +2511,7 @@ Example:
 		}
 	},
 	func: async function(flags, file, id) {
-		const { editGateInFile } = await import("./gateFileHandler-D6sKC2uj.js");
+		const { editGateInFile } = await import("./gateFileHandler-CxSyX1UL.js");
 		editGateInFile.call(this, flags, file, id);
 	}
 });
@@ -2560,7 +2560,7 @@ Example:
 		}
 	},
 	func: async function(flags, file) {
-		const { initGateFile } = await import("./gateFileHandler-D6sKC2uj.js");
+		const { initGateFile } = await import("./gateFileHandler-CxSyX1UL.js");
 		initGateFile.call(this, flags, file);
 	}
 });
@@ -2623,7 +2623,7 @@ Example:
 		aliases: { w: "workspace-id" }
 	},
 	func: async function(flags, issue) {
-		const { pullGateFile } = await import("./gateFileHandler-D6sKC2uj.js");
+		const { pullGateFile } = await import("./gateFileHandler-CxSyX1UL.js");
 		await pullGateFile.call(this, flags, issue);
 	}
 });
@@ -2658,7 +2658,7 @@ Example:
 		flags: {}
 	},
 	func: async function(_flags, file, id) {
-		const { removeGateFromFile } = await import("./gateFileHandler-D6sKC2uj.js");
+		const { removeGateFromFile } = await import("./gateFileHandler-CxSyX1UL.js");
 		removeGateFromFile.call(this, {}, file, id);
 	}
 });
@@ -2681,7 +2681,7 @@ const gatesRenderCommand = buildCommand({
 		flags: {}
 	},
 	func: async function(_flags, file) {
-		const { renderGateFile } = await import("./gateFileHandler-D6sKC2uj.js");
+		const { renderGateFile } = await import("./gateFileHandler-CxSyX1UL.js");
 		renderGateFile.call(this, {}, file);
 	}
 });
@@ -2699,7 +2699,7 @@ const gatesSchemaCommand = buildCommand({
 		flags: {}
 	},
 	func: async function() {
-		const { printGateFileSchema } = await import("./gateFileHandler-D6sKC2uj.js");
+		const { printGateFileSchema } = await import("./gateFileHandler-CxSyX1UL.js");
 		printGateFileSchema.call(this, {});
 	}
 });
@@ -2736,7 +2736,7 @@ Example:
 		} }
 	},
 	func: async function(flags, ...files) {
-		const { setGateFileIssue } = await import("./gateFileHandler-D6sKC2uj.js");
+		const { setGateFileIssue } = await import("./gateFileHandler-CxSyX1UL.js");
 		setGateFileIssue.call(this, flags, ...files);
 	}
 });
@@ -2839,7 +2839,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	func: async function(flags, ...files) {
-		const { validateGateFiles } = await import("./gateFileHandler-D6sKC2uj.js");
+		const { validateGateFiles } = await import("./gateFileHandler-CxSyX1UL.js");
 		await validateGateFiles.call(this, flags, ...files);
 	}
 });
@@ -2881,7 +2881,7 @@ Examples:
 		} }
 	},
 	func: async function(flags, dir) {
-		const { planIndex } = await import("./planIndexHandler-C7RRHhXh.js");
+		const { planIndex } = await import("./planIndexHandler-Cx7jB_d0.js");
 		planIndex.call(this, flags, dir);
 	}
 });
@@ -2995,7 +2995,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { attachHandler } = await import("./attachHandler-CtG5kgfA.js");
+		const { attachHandler } = await import("./attachHandler-C3OvSJK4.js");
 		return attachHandler;
 	}
 });
@@ -3071,7 +3071,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { resultAppendHandler } = await import("./appendHandler-Dy_rfz-N.js");
+		const { resultAppendHandler } = await import("./appendHandler-BdNOUQkr.js");
 		return resultAppendHandler;
 	}
 });
@@ -3176,7 +3176,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-C3npOHEI.js");
+		const { proofHandler } = await import("./proofHandler-DLcViOiZ.js");
 		return proofHandler.start;
 	}
 });
@@ -3196,7 +3196,7 @@ is sent. Edit the script afterwards and you must approve it again.`
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-C3npOHEI.js");
+		const { proofHandler } = await import("./proofHandler-DLcViOiZ.js");
 		return proofHandler.approveScript;
 	}
 });
@@ -3228,7 +3228,7 @@ the workspace default, is used.`
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-C3npOHEI.js");
+		const { proofHandler } = await import("./proofHandler-DLcViOiZ.js");
 		return proofHandler.voice;
 	}
 });
@@ -3252,7 +3252,7 @@ directory as the capture the narration plays over.`
 		dir: dirFlag
 	} },
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-C3npOHEI.js");
+		const { proofHandler } = await import("./proofHandler-DLcViOiZ.js");
 		return proofHandler.capture;
 	}
 });
@@ -3266,7 +3266,7 @@ exit code 1, before ffmpeg runs.`
 	},
 	parameters: { flags: { dir: dirFlag } },
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-C3npOHEI.js");
+		const { proofHandler } = await import("./proofHandler-DLcViOiZ.js");
 		return proofHandler.render;
 	}
 });
@@ -3281,7 +3281,7 @@ const proofReviewCommand = buildCommand({
 		dir: dirFlag
 	} },
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-C3npOHEI.js");
+		const { proofHandler } = await import("./proofHandler-DLcViOiZ.js");
 		return proofHandler.review;
 	}
 });
@@ -3294,7 +3294,7 @@ reviewed and approved again.`
 	},
 	parameters: { flags: { dir: dirFlag } },
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-C3npOHEI.js");
+		const { proofHandler } = await import("./proofHandler-DLcViOiZ.js");
 		return proofHandler.approve;
 	}
 });
@@ -3326,7 +3326,7 @@ Examples:
 		aliases: { w: "workspace-id" }
 	},
 	loader: async () => {
-		const { proofHandler } = await import("./proofHandler-C3npOHEI.js");
+		const { proofHandler } = await import("./proofHandler-DLcViOiZ.js");
 		return proofHandler.publish;
 	}
 });
@@ -3347,6 +3347,296 @@ const proofRoutes = buildRouteMap({
 approve, publish. Script text leaves this machine only at the voice step,
 sent to Levr for narration.`
 	}
+});
+
+//#endregion
+//#region src/commands/connections/onDemand.ts
+/** [issue:ENG-28523] `levr jira|github on-demand show|enable|disable|set`. */
+const connectionFlags = {
+	connection: {
+		kind: "parsed",
+		parse: String,
+		brief: "Connection ID (default: the workspace's only connection)",
+		placeholder: "id",
+		optional: true
+	},
+	"workspace-id": {
+		kind: "parsed",
+		parse: String,
+		brief: "Workspace ID (for a login token with several workspaces)",
+		placeholder: "uuid",
+		optional: true
+	}
+};
+const localeFlag = {
+	kind: "parsed",
+	parse: String,
+	brief: "Language of the consent text to show, e.g. es (default: yours)",
+	placeholder: "locale",
+	optional: true
+};
+const onOff = (brief) => ({
+	kind: "enum",
+	values: ["on", "off"],
+	brief,
+	optional: true
+});
+function parseMaxBytes(input) {
+	const bytes = Number(input);
+	if (!Number.isSafeInteger(bytes) || bytes <= 0) throw new SyntaxError("give a whole number of bytes, more than 0");
+	return bytes;
+}
+const settingFlags = {
+	...connectionFlags,
+	direction: {
+		kind: "enum",
+		values: [
+			"both",
+			"inbound",
+			"outbound"
+		],
+		brief: "Which way linked tickets sync",
+		optional: true
+	},
+	comments: onOff("Sync comments"),
+	labels: onOff("Sync labels"),
+	children: onOff("Bring child tickets along"),
+	attachments: {
+		kind: "enum",
+		values: [
+			"lazy",
+			"eager",
+			"metadata_only"
+		],
+		brief: "How attachments come across",
+		optional: true
+	},
+	"max-bytes": {
+		kind: "parsed",
+		parse: parseMaxBytes,
+		brief: "Largest attachment to copy, in bytes",
+		placeholder: "bytes",
+		optional: true
+	},
+	pause: {
+		kind: "boolean",
+		brief: "Pause the connection's linked tickets (on its own)",
+		optional: true
+	},
+	resume: {
+		kind: "boolean",
+		brief: "Resume the connection's linked tickets (on its own)",
+		optional: true
+	}
+};
+const ADMIN = "Owner or Admin only; needs 'levr auth login --admin'.";
+function showCommand(provider) {
+	return buildCommand({
+		docs: { brief: "Show a connection's on-demand settings and the consent text" },
+		parameters: { flags: {
+			...connectionFlags,
+			locale: localeFlag
+		} },
+		loader: async () => {
+			const { onDemandShow } = await import("./onDemandHandler-CZwrpWkV.js");
+			return function(flags) {
+				return onDemandShow(this, provider, flags);
+			};
+		}
+	});
+}
+function enableCommand(provider) {
+	return buildCommand({
+		docs: {
+			brief: "Turn on-demand linking on, after you accept the consent text",
+			fullDescription: `Turn on-demand linking on for a connection.
+
+Shows what this allows and asks you to confirm. Without a terminal, read the
+text with 'levr ${provider} on-demand show' and pass its hash with --consent.
+If the text has changed since, nothing is turned on and the new text is shown.
+
+${ADMIN}
+
+Examples:
+  levr ${provider} on-demand enable
+  levr ${provider} on-demand enable --consent <sha256>`
+		},
+		parameters: { flags: {
+			...connectionFlags,
+			consent: {
+				kind: "parsed",
+				parse: String,
+				brief: "Accept the consent text with this hash, without being asked (--locale then has no effect)",
+				placeholder: "sha256",
+				optional: true
+			},
+			locale: localeFlag
+		} },
+		loader: async () => {
+			const { onDemandEnable } = await import("./onDemandHandler-CZwrpWkV.js");
+			return function(flags) {
+				return onDemandEnable(this, provider, flags);
+			};
+		}
+	});
+}
+function disableCommand(provider) {
+	return buildCommand({
+		docs: {
+			brief: "Turn on-demand linking off",
+			fullDescription: `Turn on-demand linking off for a connection. Tickets already linked keep
+syncing; pause them with 'levr ${provider} on-demand set --pause'.
+
+${ADMIN}`
+		},
+		parameters: { flags: connectionFlags },
+		loader: async () => {
+			const { onDemandDisable } = await import("./onDemandHandler-CZwrpWkV.js");
+			return function(flags) {
+				return onDemandDisable(this, provider, flags);
+			};
+		}
+	});
+}
+function setDocs(provider) {
+	return {
+		brief: "Change a connection's linked-ticket settings, or pause or resume",
+		fullDescription: `Change the settings of a connection's linked tickets. Only the settings you
+pass change. --pause and --resume each go on their own.
+
+${ADMIN}
+
+Examples:
+  levr ${provider} on-demand set --comments off --direction inbound
+  levr ${provider} on-demand set --pause`
+	};
+}
+const setLoader = (provider) => async () => {
+	const { onDemandSet } = await import("./onDemandHandler-CZwrpWkV.js");
+	return function(flags) {
+		return onDemandSet(this, provider, flags);
+	};
+};
+const jiraOnDemandRoutes = buildRouteMap({
+	routes: {
+		show: showCommand("jira"),
+		enable: enableCommand("jira"),
+		disable: disableCommand("jira"),
+		set: buildCommand({
+			docs: setDocs("jira"),
+			parameters: { flags: settingFlags },
+			loader: setLoader("jira")
+		})
+	},
+	docs: { brief: "Manage a Jira connection's on-demand linking" }
+});
+const githubOnDemandRoutes = buildRouteMap({
+	routes: {
+		show: showCommand("github"),
+		enable: enableCommand("github"),
+		disable: disableCommand("github"),
+		set: buildCommand({
+			docs: setDocs("github"),
+			parameters: { flags: {
+				...settingFlags,
+				priority: onOff("Sync priority (no effect yet: priority is not synced with GitHub)")
+			} },
+			loader: setLoader("github")
+		})
+	},
+	docs: { brief: "Manage a GitHub connection's on-demand linking" }
+});
+
+//#endregion
+//#region src/commands/connections/allowList.ts
+/** [issue:ENG-28523] `levr jira allow-list list|allow|deny`. */
+const PROJECT_ID = {
+	kind: "tuple",
+	parameters: [{
+		parse: String,
+		brief: "The Jira project's ID (not its key)",
+		placeholder: "project-id"
+	}]
+};
+const listCommand$1 = buildCommand({
+	docs: { brief: "List the projects on a Jira connection's allow-list" },
+	parameters: { flags: connectionFlags },
+	loader: async () => {
+		const { allowListList } = await import("./allowListHandler-BVGzge7K.js");
+		return function(flags) {
+			return allowListList(this, flags);
+		};
+	}
+});
+const allowCommand = buildCommand({
+	docs: {
+		brief: "Allow a Jira project for on-demand linking",
+		fullDescription: `Allow a Jira project for on-demand linking.
+
+A project that is not on the list yet needs --project-key and
+--project-name. A project a Jira admin blocked cannot be allowed from Levr.
+
+Owner or Admin only; needs 'levr auth login --admin'.
+
+Examples:
+  levr jira allow-list allow 10001
+  levr jira allow-list allow 10002 --project-key OPS --project-name Operations`
+	},
+	parameters: {
+		positional: PROJECT_ID,
+		flags: {
+			...connectionFlags,
+			"project-key": {
+				kind: "parsed",
+				parse: String,
+				brief: "Project key; needed when the project is not on the list yet, ignored once the project is on the list",
+				placeholder: "key",
+				optional: true
+			},
+			"project-name": {
+				kind: "parsed",
+				parse: String,
+				brief: "Project name; needed when the project is not on the list yet, ignored once the project is on the list",
+				placeholder: "name",
+				optional: true
+			}
+		}
+	},
+	loader: async () => {
+		const { allowListSet } = await import("./allowListHandler-BVGzge7K.js");
+		return function(flags, projectId) {
+			return allowListSet(this, true, flags, projectId);
+		};
+	}
+});
+const denyCommand = buildCommand({
+	docs: {
+		brief: "Stop allowing a Jira project for on-demand linking",
+		fullDescription: `Stop allowing a Jira project that is on the allow-list.
+
+Owner or Admin only; needs 'levr auth login --admin'.
+
+Example:
+  levr jira allow-list deny 10001`
+	},
+	parameters: {
+		positional: PROJECT_ID,
+		flags: connectionFlags
+	},
+	loader: async () => {
+		const { allowListSet } = await import("./allowListHandler-BVGzge7K.js");
+		return function(flags, projectId) {
+			return allowListSet(this, false, flags, projectId);
+		};
+	}
+});
+const allowListRoutes = buildRouteMap({
+	routes: {
+		list: listCommand$1,
+		allow: allowCommand,
+		deny: denyCommand
+	},
+	docs: { brief: "Choose the Jira projects on-demand linking may use" }
 });
 
 //#endregion
@@ -3425,7 +3715,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { rulesCheckHandler } = await import("./checkHandler-BfRKyz73.js");
+		const { rulesCheckHandler } = await import("./checkHandler-CdDQ1cXb.js");
 		return rulesCheckHandler;
 	}
 });
@@ -3503,7 +3793,7 @@ Examples:
 		}
 	} },
 	loader: async () => {
-		const { rulesImportHandler } = await import("./importHandler-C9ejyq8F.js");
+		const { rulesImportHandler } = await import("./importHandler-BDUoUTnE.js");
 		return rulesImportHandler;
 	}
 });
@@ -3582,7 +3872,7 @@ Examples:
 		}
 	},
 	loader: async () => {
-		const { rulesWriteHandler } = await import("./writeHandler-Dn4CVC_w.js");
+		const { rulesWriteHandler } = await import("./writeHandler-tzDiLRqd.js");
 		return rulesWriteHandler;
 	}
 });
@@ -3678,6 +3968,17 @@ const routes = buildRouteMap({
 		import: importCommand,
 		export: exportCommand,
 		google: googleRoutes,
+		jira: buildRouteMap({
+			routes: {
+				"on-demand": jiraOnDemandRoutes,
+				"allow-list": allowListRoutes
+			},
+			docs: { brief: "Manage Jira connections" }
+		}),
+		github: buildRouteMap({
+			routes: { "on-demand": githubOnDemandRoutes },
+			docs: { brief: "Manage GitHub connections" }
+		}),
 		attach: attachCommand,
 		result: resultRoutes,
 		proof: proofRoutes,
@@ -3867,7 +4168,7 @@ else if (argv.length === 0 && shouldRunOnboarding({
 	stdinIsTTY: process.stdin.isTTY,
 	stdoutIsTTY: process.stdout.isTTY
 })) {
-	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-BIX52SBP.js");
+	const { liveOnboardingDeps, runOnboarding } = await import("./onboarding-flow-CUCQfiXQ.js");
 	process.exitCode = await runOnboarding(await liveOnboardingDeps(process));
 } else {
 	const sticky = stickyExitCode(process);
