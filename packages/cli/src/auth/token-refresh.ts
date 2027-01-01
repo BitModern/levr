@@ -12,6 +12,12 @@ import { getApiUrl, CLI_CLIENT_ID } from '../utils/env.js';
 const REFRESH_BUFFER_MS = 5 * 60 * 1000; // 5 minutes before expiry
 
 /**
+ * The time limit of one refresh request, its reply included. A request that is
+ * never answered would keep the whole process alive.
+ */
+export const REFRESH_TIMEOUT_MS = 20_000;
+
+/**
  * Check if stored JWT credentials are expired (or within 5 min of expiry).
  */
 export function isTokenExpired(creds: StoredCredentials): boolean {
@@ -47,10 +53,12 @@ export async function refreshToken(
         refresh_token: creds.refresh_token,
         client_id: CLI_CLIENT_ID,
       }),
+      signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
     });
   } catch (error) {
     throw transientFailure(
       `network error: ${error instanceof Error ? error.message : String(error)}`,
+      true,
     );
   }
 
@@ -72,7 +80,7 @@ export async function refreshToken(
   }
 
   const data = await readTokenResponse(res);
-  if (!data) throw transientFailure('unusable response');
+  if (!data) throw transientFailure('unusable response', true);
   const updated: StoredCredentials = {
     ...creds,
     access_token: data.access_token,
@@ -80,20 +88,33 @@ export async function refreshToken(
     expires_at: new Date(Date.now() + data.expires_in * 1000).toISOString(),
   };
 
-  writeCredentials(updated);
+  // The user can log in or out while the request runs: that login is kept.
+  if (readCredentials()?.refresh_token === creds.refresh_token) {
+    writeCredentials(updated);
+  }
   return updated;
 }
 
-function sameServer(stored: StoredCredentials, apiUrl: string): boolean {
+/** Whether a stored login was issued by the server at `apiUrl`. */
+export function sameServer(stored: StoredCredentials, apiUrl: string): boolean {
   return stored.api_url.replace(/\/+$/, '') === apiUrl.replace(/\/+$/, '');
 }
 
 /** The refresh failed for now; the stored login is kept. */
-export class TransientRefreshError extends Error {}
+export class TransientRefreshError extends Error {
+  constructor(
+    message: string,
+    /** No usable reply came: the server may have spent the refresh token. */
+    readonly replyLost = false,
+  ) {
+    super(message);
+  }
+}
 
-function transientFailure(reason: string): Error {
+function transientFailure(reason: string, replyLost = false): Error {
   return new TransientRefreshError(
     `Token refresh failed (${reason}). Your login is kept; try again, or run 'levr auth login' if it keeps failing.`,
+    replyLost,
   );
 }
 

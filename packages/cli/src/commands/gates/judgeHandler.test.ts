@@ -1949,9 +1949,39 @@ describe('internal D6 — levr gates judge', () => {
     expect((await judge()).ctx.process.exitCode).toBe(0);
     expect(judged).toBe(true);
     expect(seen).toEqual([[1, true]]);
+  });
 
-    // A login that cannot be renewed: nothing was sent.
-    reports = [];
+  it.each([
+    [
+      'still reports the answer when another user logged in meanwhile',
+      'The stored login is now for another user or server.',
+    ],
+    [
+      'still reports the answer when the renewal was refused',
+      "Run 'levr auth login' to re-authenticate.",
+    ],
+  ])('%s', async (_title, reason) => {
+    const j = writeJudge('judge');
+    useVideoJudge(j.script);
+    gatesJudgeDeps.openSession = () =>
+      Promise.resolve({
+        ...session,
+        refreshAuth: () => Promise.reject(new Error(reason)),
+      });
+    const { ctx, out, err } = await judge();
+    expect(ctx.process.exitCode).toBe(0);
+    expect(reports).toHaveLength(1);
+    expect(out.join('')).toContain('verdict PASS recorded');
+    expect(err.join('')).toContain('login was not renewed');
+    expect(err.join('')).toContain(reason);
+  });
+
+  it('exits 1 and says how to log in when the login it goes on with is refused too', async () => {
+    const j = writeJudge('judge');
+    useVideoJudge(j.script, () => ({
+      error: { message: 'Unauthorized' },
+      response: { status: 401 },
+    }));
     gatesJudgeDeps.openSession = () =>
       Promise.resolve({
         ...session,
@@ -1962,11 +1992,10 @@ describe('internal D6 — levr gates judge', () => {
       });
     const { ctx, err } = await judge();
     expect(ctx.process.exitCode).toBe(1);
-    expect(reports).toEqual([]);
+    expect(reports).toHaveLength(1);
     expect(err.join('')).toContain("Run 'levr auth login'");
-    expect(err.join('')).toContain(
-      'Nothing was reported; the check is still open.',
-    );
+    expect(err.join('')).toContain('gate-results failed (401): Unauthorized');
+    expect(err.join('')).toContain('Nothing was recorded');
   });
 
   it('still reports the answer when the login could not be renewed just now', async () => {
@@ -1995,7 +2024,7 @@ describe('internal D6 — levr gates judge', () => {
       expect(ctx.process.exitCode).toBe(0);
       expect(reports).toHaveLength(1);
       expect(out.join('')).toContain('verdict PASS recorded');
-      expect(err.join('')).toContain('login could not be renewed');
+      expect(err.join('')).toContain('login was not renewed');
     } finally {
       vi.unstubAllGlobals();
     }

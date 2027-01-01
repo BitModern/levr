@@ -28,6 +28,12 @@ vi.mock('../../auth/resolve-token.js', () => ({
   resolveToken: vi.fn(() => Promise.resolve({ type: 'pat', token: 't' })),
 }));
 vi.mock('../../utils/sdk-client.js', () => ({ configureClient: vi.fn() }));
+// Never the login of the person who runs the tests.
+vi.mock('../../auth/credentials.js', () => ({
+  readCredentials: () => null,
+  writeCredentials: vi.fn(),
+  deleteCredentials: vi.fn(),
+}));
 
 import type { LocalContext } from '../../context.js';
 import { resolveToken } from '../../auth/resolve-token.js';
@@ -182,6 +188,29 @@ describe('internal F — levr gates run', () => {
       },
     ]);
     expect(ctx.process.exitCode).toBe(0);
+  });
+
+  it('still reports the results when the login could not be renewed after the gates ran', async () => {
+    const { ctx, written, errWritten } = context();
+    onTestFinished(() => {
+      vi.mocked(resolveToken).mockImplementation(() =>
+        Promise.resolve({ type: 'pat', token: 't' }),
+      );
+    });
+    gatesRunDeps.run = vi.fn(() => {
+      vi.mocked(resolveToken).mockRejectedValue(new Error('refresh refused'));
+      return { exitCode: 0, stdout: '8 passed\n', stderr: '' };
+    });
+    await gatesRunHandler.call(ctx, { ...flags, json: true }, ISSUE_ID);
+
+    expect(sdk.issueGateVerificationReportGateResultsV1).toHaveBeenCalledTimes(
+      1,
+    );
+    expect(ctx.process.exitCode).toBe(0);
+    expect(errWritten.join('')).toContain(
+      'Your login was not renewed, so this run goes on with the one it started with. refresh refused',
+    );
+    expect(() => JSON.parse(written.join('')) as unknown).not.toThrow();
   });
 
   it('lists guided gates by their test name and never reports them', async () => {

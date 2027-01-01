@@ -38,6 +38,8 @@ export async function uploadReportArtifacts(options: {
   root?: string;
   onProblem?: (path: string, result: UploadArtifactResult | 'rejected') => void;
   concurrency?: number;
+  /** Runs before each upload: many uploads can outlive a stored login. */
+  renewLogin?: () => Promise<void>;
 }): Promise<ArtifactSummary> {
   const summary: ArtifactSummary = {
     uploaded: 0,
@@ -74,6 +76,7 @@ export async function uploadReportArtifacts(options: {
           options.onProblem?.(ref, { status: 'missing' });
           return;
         }
+        await options.renewLogin?.();
         const outcome = await uploadArtifactFile({
           target: {
             relatedType: 'automation_run_result',

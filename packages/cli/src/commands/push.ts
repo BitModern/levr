@@ -22,6 +22,7 @@ Examples:
   levr push ./results.xml --automation-source <uuid>
   levr push ./report.json --source e2e --team-id <uuid>   # explicit team
   levr push ./test-results.xml   # in CI: source auto-detected
+  levr push ./results.xml -s e2e --wait --wait-timeout 300   # exit 1 if the import fails
   levr push e2e-report.xml -s e2e --artifacts e2e-reports --output-results results.json
 
 --artifacts <dir> uploads the screenshots, traces and videos the report
@@ -32,7 +33,20 @@ problem prints a summary and never changes the push exit code.
 
 --output-results <file> writes every imported result (id, name, suite,
 classname, status, test_key, attempts, attachments) as JSON, for
-levr attach --manifest or later uploads.`,
+levr attach --manifest or later uploads.
+
+Levr queues the file and imports it in the background. By default levr push
+prints the import job ID and its status URL, and exits 0 without waiting: an
+import that fails later does not change the exit code.
+
+--wait waits for the import to end, prints its counts, and exits 1 if it
+failed. --artifacts and --output-results imply --wait.
+
+--wait-timeout <seconds> limits the wait (default 900, counted from the start
+of the upload). If the import is still running then, levr push prints the job
+ID and status URL and exits 3: the import goes on in Levr, but no artifacts
+are uploaded and no results file is written. In CI, set it below the time
+limit of the step.`,
   },
   parameters: {
     positional: {
@@ -114,6 +128,21 @@ levr attach --manifest or later uploads.`,
         brief:
           'Write the imported results (ids, test_key, attachments) to a JSON file',
         placeholder: 'file',
+        optional: true,
+      },
+      wait: {
+        kind: 'boolean',
+        optional: true,
+        brief:
+          'Wait for the import to end, and exit 1 if it failed (implied by --artifacts and --output-results)',
+      },
+      'wait-timeout': {
+        kind: 'parsed',
+        // pushHandler validates it, so a bad value is refused in one place.
+        parse: Number,
+        brief:
+          'Seconds to wait before exiting 3 with the import still running (default 900)',
+        placeholder: 'seconds',
         optional: true,
       },
       verbose: {

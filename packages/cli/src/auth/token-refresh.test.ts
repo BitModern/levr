@@ -66,6 +66,48 @@ describe('refreshToken (internal)', () => {
   });
 
   it.each([
+    ['a logout', null],
+    ['a new login', { ...creds, refresh_token: 'stored-meanwhile' }],
+  ])('leaves %s during the request alone', async (_name, stored) => {
+    vi.mocked(readCredentials).mockReturnValue(stored);
+    vi.stubGlobal(
+      'fetch',
+      respond(200, {
+        access_token: 'new-access',
+        refresh_token: 'new-refresh',
+        expires_in: 3600,
+      }),
+    );
+    await expect(refreshToken(creds)).resolves.toMatchObject({
+      access_token: 'new-access',
+    });
+    expect(writeCredentials).not.toHaveBeenCalled();
+  });
+
+  it('gives up on a server that never answers', async () => {
+    const giveUp = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(giveUp.signal);
+    vi.stubGlobal(
+      'fetch',
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal!.addEventListener('abort', () =>
+            reject(new Error('timed out')),
+          );
+        }),
+    );
+    const out = refreshToken(creds);
+    giveUp.abort();
+
+    await expect(out).rejects.toThrow('timed out');
+    expect(timeout.mock.calls[0]![0]).toBeLessThan(30_000);
+    expect(deleteCredentials).not.toHaveBeenCalled();
+    timeout.mockRestore();
+  });
+
+  it.each([
     [400, { error: 'invalid_grant' }],
     [401, { error: 'invalid_grant' }],
   ])(

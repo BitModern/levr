@@ -4,7 +4,9 @@ import {
   commentIssueCreateV1,
   commentRunCreateV1,
   commentTestCreateV1,
+  createClient,
   importCreateV1,
+  importFindOneV1,
   runApiUpdateRunResultVariantByIdV1,
 } from '@levr-one/sdk';
 import type {
@@ -40,7 +42,13 @@ export function configureClient(
 }
 
 export interface ImportResult {
+  /** The import job. */
+  id?: string;
   status?: string;
+  /** Failed attempts so far; the server tries an import up to 3 times. */
+  attempts?: number;
+  /** Where to read the job: a path under the API base URL. */
+  status_url?: string;
   error?: { message?: string };
   team_id?: string;
   format?: string;
@@ -119,6 +127,9 @@ export interface ImportOptions {
  * Note: requestValidator is disabled because the generated Zod schema types
  * `file` as z.string() (from OpenAPI `format: binary`) but we pass a File object.
  * The server validates the actual multipart payload.
+ *
+ * `Prefer: respond-async` asks for a reply as soon as the import is queued. A
+ * server older than the queue ignores it and replies with the finished import.
  */
 export async function uploadImport(options: ImportOptions) {
   const result = await importCreateV1({
@@ -134,6 +145,7 @@ export async function uploadImport(options: ImportOptions) {
         : undefined,
       include_results: options.includeResults ? true : undefined,
     },
+    headers: { Prefer: 'respond-async' },
     requestValidator: undefined,
   });
 
@@ -163,6 +175,41 @@ export async function uploadImport(options: ImportOptions) {
   }
 
   return result.data as ImportResult;
+}
+
+/**
+ * The raw outcome of one GET /v1/imports/{id}. Never throws for an HTTP error:
+ * the caller decides what is retryable. A network failure or an abort through
+ * `signal` DOES throw.
+ */
+export interface ImportReadOutcome {
+  status: number;
+  data?: ImportResult;
+  error?: unknown;
+}
+
+export async function getImport(
+  id: string,
+  includeResults: boolean,
+  signal: AbortSignal,
+): Promise<ImportReadOutcome> {
+  const config = client.getConfig();
+  const fetchFn = config.fetch ?? fetch;
+  const result = await importFindOneV1({
+    path: { id },
+    query: includeResults ? { include_results: true } : undefined,
+    // The SDK has no abort option, so this read gets a client whose fetch has
+    // the signal.
+    client: createClient({
+      ...config,
+      fetch: (input, init) => fetchFn(input, { ...init, signal }),
+    }),
+  });
+  return {
+    status: result.response?.status ?? 0,
+    data: result.data as ImportResult | undefined,
+    error: result.error,
+  };
 }
 
 function tryReadMessage(err: unknown): string | undefined {

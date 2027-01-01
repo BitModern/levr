@@ -4,7 +4,9 @@ import ora from 'ora';
 import { client } from '@levr-one/sdk';
 import type { LocalContext } from '../context.js';
 import type { PushCommandFlags } from '../types/push-types.js';
+import { loginRenewer } from '../auth/login-renewer.js';
 import { resolveToken } from '../auth/resolve-token.js';
+import { TransientRefreshError } from '../auth/token-refresh.js';
 import { resolveWorkspaceFor } from '../workspace/resolve-workspace.js';
 import {
   getTeamId,
@@ -19,11 +21,17 @@ import {
   formatArtifactSummary,
   uploadReportArtifacts,
 } from '../utils/push-artifacts.js';
+import { isTerminalStatus, waitForImport } from '../utils/wait-for-import.js';
 
 // internal: the server's import endpoints accept 50 MB
 // (apps/backender/src/import/import.controller.ts). A lower cap here refused
 // Levr's own 13.6 MB backend e2e report with no server reason behind it.
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
+
+const DEFAULT_WAIT_TIMEOUT_SECONDS = 900;
+
+/** The wait ended before the import did: not a success, and not a failure (1). */
+const EXIT_STILL_RUNNING = 3;
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes}B`;
@@ -41,6 +49,20 @@ export async function pushHandler(
     this.logger.setVerbose(true);
   }
 
+  // 0. Refuse a bad --wait-timeout before anything is sent.
+  const waitTimeout = flags['wait-timeout'] ?? DEFAULT_WAIT_TIMEOUT_SECONDS;
+  if (
+    !Number.isFinite(waitTimeout) ||
+    !Number.isInteger(waitTimeout) ||
+    waitTimeout < 1
+  ) {
+    this.logger.error(
+      '--wait-timeout must be a whole number of seconds, 1 or more.',
+    );
+    this.process.exitCode = 1;
+    return;
+  }
+
   // 1. Resolve auth
   let auth;
   try {
@@ -54,6 +76,25 @@ export async function pushHandler(
   }
 
   configureClient(auth);
+
+  // A failed renewal does not stop the push: the login held is good for some
+  // minutes more, and one that has really ended gets a 401.
+  const renew = loginRenewer(auth);
+  // Uploads that run at the same time share one renewal, and its error.
+  let told: unknown;
+  const renewLogin = () =>
+    renew().catch((err: unknown) => {
+      if (err === told) return;
+      told = err;
+      const reason = err instanceof Error ? err.message : String(err);
+      if (err instanceof TransientRefreshError) {
+        this.logger.debug(reason);
+      } else {
+        this.logger.warning(
+          `Your login was not renewed, so this push goes on with the one it started with. ${reason}`,
+        );
+      }
+    });
 
   if (flags.verbose) {
     this.logger.debug(`Auth: ${auth.type.toUpperCase()}`);
@@ -168,6 +209,14 @@ export async function pushHandler(
   const artifactsDir = flags.artifacts;
   const includeResults = Boolean(outputResults || artifactsDir);
 
+  // 5c. Both also need the import to have ended, so either one implies --wait.
+  const wait = Boolean(flags.wait) || includeResults;
+  if (!wait && flags['wait-timeout'] !== undefined) {
+    this.logger.warning(
+      '--wait-timeout has no effect without --wait, --artifacts or --output-results.',
+    );
+  }
+
   // Verbose: pre-upload diagnostics
   if (flags.verbose) {
     this.logger.debug(
@@ -212,7 +261,11 @@ export async function pushHandler(
     const fileBuffer = readFileSync(file);
     const fileObj = new File([fileBuffer], fileName);
 
-    const result = await uploadImport({
+    // From before the upload, so that a CI job's own time limit, set a little
+    // above --wait-timeout, never ends the push before it names the import.
+    const deadline = Date.now() + waitTimeout * 1000;
+
+    let result = await uploadImport({
       teamId: uploadTeamId,
       file: fileObj,
       fileName,
@@ -224,6 +277,62 @@ export async function pushHandler(
       importMetadata: ciMeta as Record<string, unknown> | undefined,
       includeResults,
     });
+
+    // 6b. The import is queued: leave it, or wait for it. A server older than
+    // the queue replies 201 with the import already ended, which is used as it
+    // is, without polling.
+    if (!isTerminalStatus(result?.status)) {
+      const jobId = result?.id;
+      if (!jobId) {
+        throw new Error(
+          'The server did not name the import it queued. Check the source in Levr before you push again.',
+        );
+      }
+      // The server names a path under the API base URL, which can have a path
+      // of its own (an app domain's /api).
+      const statusPath = result.status_url ?? `/v1/imports/${jobId}`;
+      const statusUrl = /^https?:\/\//.test(statusPath)
+        ? statusPath
+        : `${getApiUrl()}${statusPath}`;
+
+      if (!wait) {
+        spinner.stop();
+        this.process.stdout.write(
+          `\nImport queued: job ${jobId}\n  Status:   ${statusUrl}\n`,
+        );
+        return;
+      }
+
+      spinner.text = 'Waiting for the import to finish...';
+      const waited = await waitForImport(jobId, {
+        includeResults,
+        deadline,
+        renewLogin,
+      });
+      if (!waited.ended) {
+        spinner.stop();
+        // A failed last read says nothing about the import: it may have ended.
+        this.logger.warning(
+          waited.lastError
+            ? `Import not confirmed: job ${jobId}, ${statusUrl}`
+            : `Import still running: job ${jobId}, ${statusUrl}`,
+        );
+        if (artifactsDir) {
+          this.logger.warning('The artifacts were not uploaded.');
+        }
+        if (outputResults) {
+          this.logger.warning(`${outputResults} was not written.`);
+        }
+        if (waited.lastError) {
+          this.logger.warning(
+            `The last status check failed: ${waited.lastError}`,
+          );
+        }
+        this.process.exitCode = EXIT_STILL_RUNNING;
+        return;
+      }
+      result = waited.job;
+    }
 
     spinner.stop();
 
@@ -296,6 +405,7 @@ export async function pushHandler(
           outputResults,
           artifactsDir,
           reportFile: file,
+          renewLogin,
         });
       }
 
@@ -360,6 +470,7 @@ async function handleResultArtifacts(
     outputResults?: string;
     artifactsDir?: string;
     reportFile: string;
+    renewLogin: () => Promise<void>;
   },
 ): Promise<void> {
   const results = result.result?.results ?? [];
@@ -384,6 +495,7 @@ async function handleResultArtifacts(
         results,
         artifactsDir: resolve(options.artifactsDir),
         reportDir: dirname(resolve(options.reportFile)),
+        renewLogin: options.renewLogin,
         onProblem: (path, outcome) => {
           const why =
             outcome === 'rejected'

@@ -1,20 +1,15 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-const sdk = vi.hoisted(() => ({
-  issueFindAllV1: vi.fn(),
-  issueGateVerificationGateStatusV1: vi.fn(),
-  issueGateVerificationClaimGateAttemptV1: vi.fn(),
-  issueGateVerificationReportGateResultsV1: vi.fn(),
-  client: { setConfig: vi.fn(), getConfig: vi.fn(() => ({})) },
+// Never the login of the person who runs the tests.
+vi.mock('../../auth/credentials.js', () => ({
+  readCredentials: () => null,
+  writeCredentials: vi.fn(),
+  deleteCredentials: vi.fn(),
 }));
-vi.mock('@levr-one/sdk', () => sdk);
-vi.mock('../../auth/resolve-token.js', () => ({
-  resolveToken: vi.fn(() => Promise.resolve({ type: 'pat', token: 't' })),
-}));
-vi.mock('../../utils/sdk-client.js', () => ({ configureClient: vi.fn() }));
 
-import type { LocalContext } from '../../context.js';
+import { recordingContext, sdk } from './ci-gate-sdk.test-helpers.js';
 import { resolveToken } from '../../auth/resolve-token.js';
+import { TransientRefreshError } from '../../auth/token-refresh.js';
 import { configureClient } from '../../utils/sdk-client.js';
 
 import {
@@ -828,20 +823,7 @@ describe('levr gates wait — handler credential refresh', () => {
         },
       });
     });
-    const written: string[] = [];
-    const ctx = {
-      process: {
-        stdout: { write: (s: string) => written.push(s) },
-        stderr: { write: (s: string) => written.push(s) },
-        exitCode: undefined as number | undefined,
-      },
-      logger: {
-        setVerbose: vi.fn(),
-        error: vi.fn((m: string) => written.push(`error ${m}`)),
-        info: vi.fn(),
-        debug: vi.fn(),
-      },
-    } as unknown as LocalContext & { process: { exitCode?: number } };
+    const { ctx, written } = recordingContext();
     await gatesWaitHandler.call(ctx, { timeout: 60, verbose: false }, ISSUE);
     expect(reported).toBe(true);
     expect(login.seen).not.toContain('t0');
@@ -849,5 +831,38 @@ describe('levr gates wait — handler credential refresh', () => {
     expect(new Set(login.seen).size).toBe(login.seen.length);
     expect(written.join('')).not.toMatch(/HTTP 401/);
     expect(ctx.process.exitCode).toBe(0);
+  });
+
+  it('goes on with the login it holds while a renewal keeps failing, instead of using up its failed polls', async () => {
+    onTestFinished(() => {
+      gatesRunDeps.ciDeps = realCiDeps;
+      vi.mocked(resolveToken).mockImplementation(() =>
+        Promise.resolve({ type: 'pat', token: 't' }),
+      );
+      sdk.issueGateVerificationGateStatusV1.mockReset();
+      sdk.issueGateVerificationReportGateResultsV1.mockReset();
+    });
+    vi.mocked(resolveToken)
+      .mockResolvedValueOnce({ type: 'pat', token: 't', source: 'stored' })
+      // The first read of the gates, before the wait begins.
+      .mockResolvedValueOnce({ type: 'pat', token: 't', source: 'stored' })
+      .mockRejectedValue(new TransientRefreshError('HTTP 503'));
+    const w = world();
+    gatesRunDeps.ciDeps = (api, out) => ({ ...deps(w, api), out });
+    let reads = 0;
+    sdk.issueGateVerificationGateStatusV1.mockImplementation(() => {
+      reads++;
+      return Promise.resolve({ data: status([inProgressGate()]) });
+    });
+    sdk.issueGateVerificationReportGateResultsV1.mockResolvedValue({
+      data: checkIn,
+    });
+    const { ctx, written } = recordingContext();
+    await gatesWaitHandler.call(ctx, { timeout: 300, verbose: false }, ISSUE);
+
+    expect(written.join('').match(/poll failed/g)).toHaveLength(1);
+    expect(reads).toBeGreaterThan(5);
+    // The gate never ended: the whole wait was used.
+    expect(ctx.process.exitCode).toBe(2);
   });
 });

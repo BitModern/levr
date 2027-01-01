@@ -1,19 +1,13 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-const sdk = vi.hoisted(() => ({
-  issueFindAllV1: vi.fn(),
-  issueGateVerificationGateStatusV1: vi.fn(),
-  issueGateVerificationClaimGateAttemptV1: vi.fn(),
-  issueGateVerificationReportGateResultsV1: vi.fn(),
-  client: { setConfig: vi.fn(), getConfig: vi.fn(() => ({})) },
+// Never the login of the person who runs the tests.
+vi.mock('../../auth/credentials.js', () => ({
+  readCredentials: () => null,
+  writeCredentials: vi.fn(),
+  deleteCredentials: vi.fn(),
 }));
-vi.mock('@levr-one/sdk', () => sdk);
-vi.mock('../../auth/resolve-token.js', () => ({
-  resolveToken: vi.fn(() => Promise.resolve({ type: 'pat', token: 't' })),
-}));
-vi.mock('../../utils/sdk-client.js', () => ({ configureClient: vi.fn() }));
 
-import type { LocalContext } from '../../context.js';
+import { recordingContext, sdk } from './ci-gate-sdk.test-helpers.js';
 import { resolveToken } from '../../auth/resolve-token.js';
 import { configureClient } from '../../utils/sdk-client.js';
 import { gatesCiRunHandler } from './ci-run.js';
@@ -29,24 +23,6 @@ import {
   world,
 } from './ci-workflow.test-helpers.js';
 import { gatesRunDeps } from './runHandler.js';
-
-function context() {
-  const written: string[] = [];
-  const ctx = {
-    process: {
-      stdout: { write: (s: string) => written.push(s) },
-      stderr: { write: (s: string) => written.push(s) },
-      exitCode: undefined as number | undefined,
-    },
-    logger: {
-      setVerbose: vi.fn(),
-      error: vi.fn((m: string) => written.push(`error ${m}`)),
-      info: vi.fn(),
-      debug: vi.fn(),
-    },
-  } as unknown as LocalContext & { process: { exitCode?: number } };
-  return { ctx, written };
-}
 
 // F-006 (internal) — the handler must build its API with the credential
 // refresh: the claim and the begin report go out after the start-up token
@@ -101,7 +77,7 @@ describe('levr gates ci-run — handler credential refresh', () => {
         },
       });
     });
-    const { ctx, written } = context();
+    const { ctx, written } = recordingContext();
     await gatesCiRunHandler.call(ctx, { verbose: false }, JSON.stringify(OP));
     expect(sdk.issueGateVerificationClaimGateAttemptV1).toHaveBeenCalledTimes(
       1,

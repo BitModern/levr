@@ -21,5 +21,9 @@ export interface PushCommandFlags {
   artifacts?: string;
   /** internal: write the imported results (ids, test_key, attachments) here. */
   'output-results'?: string;
+  /** Wait for the import to end. Implied by --artifacts and --output-results. */
+  wait?: boolean;
+  /** Seconds, counted from the start of the upload. */
+  'wait-timeout'?: number;
   verbose: boolean;
 }

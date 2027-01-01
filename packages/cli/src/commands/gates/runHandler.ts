@@ -8,6 +8,7 @@ import {
   issueGateVerificationVerifyGatesV1,
 } from '@levr-one/sdk';
 import type { LocalContext } from '../../context.js';
+import { loginRenewer } from '../../auth/login-renewer.js';
 import { resolveToken } from '../../auth/resolve-token.js';
 import { resolveWorkspaceFor } from '../../workspace/resolve-workspace.js';
 import { configureClient } from '../../utils/sdk-client.js';
@@ -279,13 +280,10 @@ export function sdkCiGateApi(beforeCall?: () => Promise<void>): CiGateApi {
  * after the SDK is configured, before any request. Null (error logged, exit
  * code 1) when either fails.
  *
- * `refreshAuth` (F-027, internal) re-resolves a stored login before a call:
- * `resolveToken` re-reads the credentials file and refreshes the access token
- * when it is within 5 minutes of expiry. The new token goes into the same
- * `auth` object the SDK's `auth: () => auth.token` callback reads, so the
- * workspace and CI headers set on the client stay as they are. A LEVR_TOKEN
- * from the environment is never refreshed. Concurrent calls share one
- * refresh, so a rotating refresh token is never spent twice.
+ * `refreshAuth` (F-027, internal) renews a stored login before a call, with
+ * the renewal `levr push` uses too (`auth/login-renewer.ts`). The new token
+ * goes into the same `auth` object the SDK's `auth: () => auth.token` callback
+ * reads, so the workspace and CI headers set on the client stay as they are.
  */
 export async function openGateSession(
   this: LocalContext,
@@ -304,19 +302,7 @@ export async function openGateSession(
   }
   configureClient(auth);
   afterConfigure?.();
-  const session = auth;
-  let refreshing: Promise<void> | null = null;
-  const refreshAuth = (): Promise<void> => {
-    if (session.source === 'env') return Promise.resolve();
-    refreshing ??= (async () => {
-      try {
-        session.token = (await resolveToken()).token;
-      } finally {
-        refreshing = null;
-      }
-    })();
-    return refreshing;
-  };
+  const refreshAuth = loginRenewer(auth);
   // Looked up for a JWT; for a PAT an explicit --workspace-id or
   // LEVR_WORKSPACE_ID is sent as given and the server refuses a mismatch;
   // with neither the token's own workspace applies (internal).
@@ -448,7 +434,15 @@ export async function gatesRunHandler(
   // EVERY ci_workflow API call (the CiGateApi below), not only at start-up:
   // a foreground wait polls for up to FOREGROUND_CI_WAIT_MS.
   const refreshCiToken = async (): Promise<void> => {
-    await session.refreshAuth();
+    try {
+      await session.refreshAuth();
+    } catch (error) {
+      // The login held is good for some minutes more. Stopping here would lose
+      // the results of the gates that have just run.
+      this.process.stderr.write(
+        `Your login was not renewed, so this run goes on with the one it started with. ${error instanceof Error ? error.message : String(error)}\n`,
+      );
+    }
     if (!flags.ci) return;
     if (!workspaceId) {
       const found = await issueFindAllV1({

@@ -1,19 +1,13 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
-const sdk = vi.hoisted(() => ({
-  issueFindAllV1: vi.fn(),
-  issueGateVerificationGateStatusV1: vi.fn(),
-  issueGateVerificationClaimGateAttemptV1: vi.fn(),
-  issueGateVerificationReportGateResultsV1: vi.fn(),
-  client: { setConfig: vi.fn(), getConfig: vi.fn(() => ({})) },
+// Never the login of the person who runs the tests.
+vi.mock('../../auth/credentials.js', () => ({
+  readCredentials: () => null,
+  writeCredentials: vi.fn(),
+  deleteCredentials: vi.fn(),
 }));
-vi.mock('@levr-one/sdk', () => sdk);
-vi.mock('../../auth/resolve-token.js', () => ({
-  resolveToken: vi.fn(() => Promise.resolve({ type: 'pat', token: 't' })),
-}));
-vi.mock('../../utils/sdk-client.js', () => ({ configureClient: vi.fn() }));
 
-import type { LocalContext } from '../../context.js';
+import { recordingContext, sdk } from './ci-gate-sdk.test-helpers.js';
 import { resolveToken } from '../../auth/resolve-token.js';
 import { configureClient } from '../../utils/sdk-client.js';
 import { settledOrphanRuns } from './ci-workflow.js';
@@ -27,24 +21,6 @@ import {
 } from './ci-workflow.test-helpers.js';
 import { gatesRunDeps } from './runHandler.js';
 import { gatesStatusHandler } from './status.js';
-
-function context() {
-  const written: string[] = [];
-  const ctx = {
-    process: {
-      stdout: { write: (s: string) => written.push(s) },
-      stderr: { write: (s: string) => written.push(s) },
-      exitCode: undefined as number | undefined,
-    },
-    logger: {
-      setVerbose: vi.fn(),
-      error: vi.fn((m: string) => written.push(`error ${m}`)),
-      info: vi.fn(),
-      debug: vi.fn(),
-    },
-  } as unknown as LocalContext & { process: { exitCode?: number } };
-  return { ctx, written };
-}
 
 // F-043 (internal)
 describe('levr gates status — one pass', () => {
@@ -60,7 +36,7 @@ describe('levr gates status — one pass', () => {
     // gh run view answers 401 every time: GH_FAILED, a transient code.
     const w = world({ views: { 123: 'auth_error' } });
     gatesRunDeps.ciDeps = (api, out) => ({ ...ciDeps(w, api), out });
-    const { ctx, written } = context();
+    const { ctx, written } = recordingContext();
     await gatesStatusHandler.call(ctx, { verbose: false }, ISSUE);
     expect(sdk.issueGateVerificationReportGateResultsV1).not.toHaveBeenCalled();
     expect(written.join('')).toMatch(/refused GH_FAILED/);
@@ -82,7 +58,7 @@ describe('levr gates status — one pass', () => {
         ],
       },
     });
-    const { ctx } = context();
+    const { ctx } = recordingContext();
     await gatesStatusHandler.call(ctx, { verbose: false }, ISSUE);
     expect(sdk.issueGateVerificationReportGateResultsV1).toHaveBeenCalledTimes(
       1,
@@ -128,7 +104,7 @@ describe('levr gates status — one pass', () => {
         },
       });
     });
-    const { ctx, written } = context();
+    const { ctx, written } = recordingContext();
     await gatesStatusHandler.call(ctx, { verbose: false }, ISSUE);
     expect(login.seen).not.toContain('t0');
     expect(login.seen.length).toBeGreaterThanOrEqual(3);

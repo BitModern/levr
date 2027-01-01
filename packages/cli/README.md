@@ -187,7 +187,29 @@ levr push ./results.xml --source "backend-unit-tests" --run-name "nightly"
 | `--automation-source <uuid>` | `-a`  | UUID of an existing automation source (never creates one). Used instead of `--source`. Or set `LEVR_AUTOMATION_SOURCE_ID` |
 | `--run-name <name>`          | `-r`  | Name for the test run                                                                                        |
 | `--format <type>`            | `-f`  | File format: `junit`, `gherkin`, `cucumber-json`, `ctrf-json` (auto-detected if omitted)                     |
+| `--artifacts <dir>`          |       | Upload the screenshots, traces and videos the report references to their results. Implies `--wait`           |
+| `--output-results <file>`    |       | Write the imported results (ids, test keys, attachments) to a JSON file. Implies `--wait`                    |
+| `--wait`                     |       | Wait for the import to end, and exit 1 if it failed                                                          |
+| `--wait-timeout <seconds>`   |       | How long to wait, counted from the start of the upload (default 900). Exits 3 when it runs out               |
 | `--verbose`                  | `-v`  | Show detailed output                                                                                         |
+
+### Waiting for the import
+
+Levr queues the file and imports it in the background. By default `levr push`
+does not wait: it prints the import job's ID and its status URL, and exits 0.
+With `--wait`, `--artifacts` or `--output-results` it waits for the import to
+end, and exits:
+
+- **0** when the import finished.
+- **1** when the import failed, when the file could not be sent, or when Levr
+  refused to show the import's status.
+- **3** when `--wait-timeout` ran out first. `Import still running` means the
+  import had not ended; `Import not confirmed` means its last status check
+  failed, so it may have ended. The file is queued in both cases: do not push it
+  again. No artifacts are uploaded and no results file is written.
+
+A login from `levr auth login` is renewed while the push waits and between
+artifact uploads. A `LEVR_TOKEN` is used as it is.
 
 ### Automation sources
 

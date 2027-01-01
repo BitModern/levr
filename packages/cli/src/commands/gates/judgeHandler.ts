@@ -50,7 +50,6 @@ import {
 } from '@levr/shared';
 
 import { readCredentials } from '../../auth/credentials.js';
-import { TransientRefreshError } from '../../auth/token-refresh.js';
 import type { LocalContext } from '../../context.js';
 import type { StoredCredentials } from '../../types/auth-types.js';
 import { getApiUrl } from '../../utils/env.js';
@@ -1316,15 +1315,10 @@ export async function gatesJudgeHandler(
   try {
     await session.refreshAuth();
   } catch (error) {
-    if (!(error instanceof TransientRefreshError)) {
-      fail(
-        `${error instanceof Error ? error.message : String(error)}\nNothing was reported; the check is still open.`,
-      );
-      return;
-    }
-    // A login is renewed before it runs out, so the one held may still work.
+    // The login held is still that of the user who started the command, and
+    // good for some minutes more. Stopping here would lose the verdict.
     this.process.stderr.write(
-      'The login could not be renewed just now; reporting with the current one.\n',
+      `Your login was not renewed, so the result is reported with the one this command started with. ${error instanceof Error ? error.message : String(error)}\n`,
     );
   }
 

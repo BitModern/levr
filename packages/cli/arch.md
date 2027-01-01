@@ -56,7 +56,8 @@ src/
 │   ├── pkce.ts             # PKCE challenge generation
 │   ├── localhost-server.ts # Localhost callback server for PKCE
 │   ├── device-flow.ts      # Device code polling flow
-│   └── token-refresh.ts    # JWT token refresh logic
+│   ├── token-refresh.ts    # JWT token refresh logic
+│   └── login-renewer.ts    # Keeps a stored login alive in push and gates commands
 ├── utils/
 │   ├── env.ts              # Environment variable helpers (LEVR_URL, LEVR_TOKEN, etc.)
 │   ├── sdk-client.ts       # SDK client config + uploadImport wrapper
@@ -207,7 +208,18 @@ CLI                                 Backender
 │                                          │    │     - Store import_metadata →        │
 │                                          │    │       run.source JSONB               │
 │                                          │    │                                     │
-│  10. Display results ◀──────────────────────│  { status, format, result: {          │
+│      Prefer: respond-async               │    │  202 { job_id } once queued; steps   │
+│                                          │    │  8 and 9 run in the background       │
+│                                          │    │                                      │
+│  10. Print job id + status URL           │    │                                      │
+│      → without --wait: exit 0            │    │                                      │
+│                                          │    │                                      │
+│  11. --wait (implied by --artifacts and  │    │                                      │
+│      --output-results): read             │    │                                      │
+│      GET /v1/imports/:id until it ends   │    │                                      │
+│      or --wait-timeout runs out (exit 3) │    │                                      │
+│                                          │    │                                      │
+│  12. Display results ◀──────────────────────│  { status, format, result: {          │
 │      - Format detected                   │    │    run_id, stats, warnings } }       │
 │      - Tests created/updated             │    │                                     │
 │      - Run ID                            │    └─────────────────────────────────────┘
@@ -230,12 +242,28 @@ Refresh logic (resolve-token.ts → token-refresh.ts):
   1. Read stored credentials
   2. If expires_at - 5min < now → refresh
   3. POST /v1/oauth/token { grant_type: refresh_token }
-  4. On success → update credentials file
+  4. On success → update credentials file, unless a login or logout changed
+     it while the request ran
   5. 400/401 `invalid_grant` (the refresh token is dead) → delete
      credentials, return null (resolve-token asks for `levr auth login`)
   6. Anything else (5xx, 429, another error code, a proxy's page, a
      network error, an unusable success body) → keep credentials, throw
      (the next command retries). Same rule as the web client.
+  7. A request that gets no reply in 20 s is given up, as in 6
+
+During a long command (login-renewer.ts; push, gates run/wait/status/judge):
+  - The stored login is renewed before a request when step 2 says so, and the
+    new token goes on the session the SDK client reads
+  - After a failed renewal `push`, `gates run` and `gates judge` go on with the
+    token they hold. In `gates status`, `gates wait` and `gates ci-run` the
+    call that asked for the renewal fails (`gates wait` counts it as one failed
+    poll)
+  - A failed renewal is tried again after 2.5 minutes (the server allows 5
+    uses of one refresh token in 10 minutes), or once after 3 s when no reply
+    came: the server takes a spent refresh token again for 30 s only
+  - A login stored meanwhile for another user or server is not taken over
+  - LEVR_TOKEN is never renewed
+  - `levr push` starts no renewal in the last 20 s before --wait-timeout
 
 PAT (from LEVR_TOKEN env var):
   ├── No expiry management by CLI (server-side validation)
